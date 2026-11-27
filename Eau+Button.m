@@ -80,7 +80,7 @@ NSString * const kEauIsDefaultButton = @"kEauIsDefaultButton";
     if([cell class] == [NSButtonCell class] && state != GSThemeSelectedState)
     {
       NSButtonCell * bc = (NSButtonCell *)cell;
-      if(bc.isDefaultButton)
+      if([bc defaultButton])
         {
           // Only apply pulse color if the button is enabled
           BOOL isEnabled = YES;
