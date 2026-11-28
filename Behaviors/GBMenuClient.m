@@ -87,14 +87,12 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
         }
 
       menuByWindowId = [[NSMutableDictionary alloc] init];
-      menuServerAvailable = NO;
-      menuServerConnected = NO;
 
       // Snapshot the current Menu process launch details so restarts can match.
       [[GBMenuRelaunchManager sharedManager] captureMenuProcessSnapshotIfAvailable];
 
       // Register as a GNUstep menu client so Menu.app can call back for actions
-      [self _ensureMenuClientRegistered];
+      [self _ensureMenuClientRegistered: NO];
 
       // Keep the MenuClient registration alive across name-server restarts
       // (a gdnc restart wipes the names registry while the connection stays
@@ -103,8 +101,13 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
                  withObject: nil
                  afterDelay: 5.0];
 
-      // Try to connect to Menu.app's GNUstep menu server (may not be running yet)
-      [self _ensureMenuServerConnection];
+      /* Menu.app may not be running yet.  Only the name lookup is waited
+         for, and only briefly: it decides whether the in-app menu bar is
+         hidden from the start. */
+      serverLink = [[GBMenuServerLink alloc] initWithServerName: GBMenuServerName
+                                                     clientName: [self _menuClientName]
+                                                       delegate: self];
+      menuServerAvailable = [serverLink serverFoundWaitingAtMost: 0.25];
 
       // Observe menu changes so Menu.app can stay in sync
       [[NSNotificationCenter defaultCenter]
@@ -183,8 +186,14 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
   return menuClientName;
 }
 
-- (BOOL)_ensureMenuClientRegistered
+/* Checking the name costs a name server round trip, so only the periodic
+   verification asks for it. */
+- (BOOL)_ensureMenuClientRegistered: (BOOL)verify
 {
+  if (menuClientConnection != nil && !verify)
+    {
+      return YES;
+    }
   if (menuClientConnection != nil)
     {
       /* The connection object is alive, but a name-server restart (gdnc) can
@@ -296,71 +305,28 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
 
 - (void)verifyMenuClientRegistration
 {
-  [self _ensureMenuClientRegistered];
+  [self _ensureMenuClientRegistered: YES];
   /* A windowless app (no key window ever) has no setMenu:forWindow: call to
-     trigger a server connection.  Reconnect here so the app menu reaches
-     Menu.app even when Menu.app started after this app - the app-level push
-     is Menu.app's only way to learn about such apps. */
-  [self _ensureMenuServerConnection];
+     trigger a server connection.  This push lets the link reconnect so the
+     app menu reaches Menu.app even when Menu.app started after this app -
+     the app-level push is Menu.app's only way to learn about such apps. */
   [self _pushApplicationMenu];
 }
 
-- (BOOL)_ensureMenuServerConnection
+/* Called by the link on the main thread whenever it (re)connected.  What
+   Menu.app got before, or what was dropped while it did not answer, may be
+   gone: push the application menu and the key window's menu again. */
+- (void)menuServerLinkDidConnect: (GBMenuServerLink *)link
 {
-  if (menuServerConnection != nil && ![menuServerConnection isValid])
+  (void)link;
+  menuServerAvailable = YES;
+  [self _pushApplicationMenu];
+  NSWindow *keyWindow = [NSApp keyWindow];
+  NSMenu *mainMenu = [NSApp mainMenu];
+  if (keyWindow != nil && mainMenu != nil && [mainMenu numberOfItems] > 0)
     {
-      menuServerConnection = nil;
-      menuServerProxy = nil;
-      menuServerConnected = NO;
+      [self setMenu: mainMenu forWindow: keyWindow];
     }
-
-  if (menuServerProxy != nil)
-    {
-      return menuServerAvailable;
-    }
-
-  NSConnection *connection = [NSConnection connectionWithRegisteredName:GBMenuServerName
-                                                                   host:nil];
-  if (connection == nil)
-    {
-      menuServerConnected = NO;
-      return NO;
-    }
-
-  menuServerConnection = connection;
-
-  // The synchronous DO calls we make on this connection
-  // (updateMenuForWindow:menuData:clientName:) run on the main thread.  Without
-  // a request timeout a wedged or busy Menu.app would block our main thread
-  // forever and freeze the whole UI (Menu.app sets its own 0.3s timeout on the
-  // reverse calls).  Bound the wait so a dead peer can never hang us.
-  [menuServerConnection setRequestTimeout:1.0];
-
-  id proxy = [menuServerConnection rootProxy];
-  if (proxy != nil)
-    {
-      [proxy setProtocolForProxy:@protocol(GSGNUstepMenuServer)];
-      menuServerProxy = proxy;
-      menuServerConnected = YES;
-      if (!menuServerAvailable)
-        menuServerAvailable = YES;
-      [[NSNotificationCenter defaultCenter] removeObserver:self name:NSConnectionDidDieNotification object:menuServerConnection];
-      [[NSNotificationCenter defaultCenter] addObserver:self
-                                               selector:@selector(_menuServerConnectionDidDie:)
-                                                   name:NSConnectionDidDieNotification
-                                                 object:menuServerConnection];
-      /* On a fresh connection push our application-level menu immediately, so
-         a windowless app appears in the menu bar as soon as Menu.app (re)starts.
-         _pushApplicationMenu re-enters _ensureMenuServerConnection, which
-         returns YES immediately because menuServerProxy is already set. */
-      [self _pushApplicationMenu];
-      // NSDebugLog(@"GBMenuClient: Connected to GNUstep menu server");
-      return YES;
-    }
-
-  menuServerConnection = nil;
-  menuServerConnected = NO;
-  return NO;
 }
 
 - (NSNumber *)_windowIdentifierForWindow:(NSWindow *)window
@@ -421,8 +387,8 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
 
   /* Validating the items changes their enabled state, and every change
      reaches macintoshMenuDidChange:, which would start another full
-     serialization and a synchronous push to Menu.app from inside this one -
-     one Menu.app round trip per changed item.  The depth lets that handler
+     serialization and push to Menu.app from inside this one - one whole
+     menu per changed item.  The depth lets that handler
      ignore the changes we cause here, and lets the submenus serialized
      through _serializeMenuItem: skip validating a tree the outermost call
      has already validated. */
@@ -500,21 +466,7 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
   [self _teardownMenuClientConnection];
   /* Re-register so Menu.app keeps seeing this app's menu after a name-server
      restart. */
-  [self _ensureMenuClientRegistered];
-}
-
-- (void)_menuServerConnectionDidDie:(NSNotification *)notification
-{
-  NSDebugLog(@"GBMenuClient: Menu server connection died");
-  menuServerConnection = nil;
-  menuServerProxy = nil;
-  menuServerConnected = NO;
-  /* Reconnect immediately and re-push the application-level menu so a
-     windowless app's menu survives a Menu.app restart. */
-  [self _ensureMenuServerConnection];
-  [self _pushApplicationMenu];
-  // Automatic Menu.app restart disabled.
-  // [[GBMenuRelaunchManager sharedManager] relaunchMenuProcessIfSnapshotAvailable];
+  [self _ensureMenuClientRegistered: NO];
 }
 
 /* Opening a window can change many menu items at once; a synchronous push
@@ -580,18 +532,10 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
 - (void) applicationWillTerminate: (NSNotification*)notification
 {
   (void)notification;
-  if (!menuServerProxy)
-    {
-      return;
-    }
-  @try
-    {
-      [(id<GSGNUstepMenuServer>)menuServerProxy unregisterApplication:[self _menuClientName]];
-    }
-  @catch (NSException *exception)
-    {
-      NSDebugLog(@"GBMenuClient: Exception unregistering application menu: %@", exception);
-    }
+  [serverLink unregisterApplication];
+  /* The link thread dies with the process; give the last message a moment
+     without letting a hung Menu.app hold up quitting. */
+  [serverLink flushWaitingAtMost: 0.25];
 }
 
 - (void) windowDidBecomeKey: (NSNotification*)notification
@@ -616,37 +560,23 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
 - (void) sendMenu:(NSWindow*)w {
 
   NSNumber *windowId = [self _windowIdentifierForWindow:w];
-  NSDebugLog(@"GBMenuClient: sendMenu");
   NSMenu *m = [menuByWindowId objectForKey:windowId];
-
-  @try
+  if (windowId == nil || m == nil)
     {
-      // NSDebugLog(@"GBMenuClient: Calling updateMenuForWindow on Menu.app server proxy");
-      NSDictionary *menuData = [self _serializeMenu:m];
-
-      [(id<GSGNUstepMenuServer>)menuServerProxy updateMenuForWindow:windowId
-							   menuData:menuData
-							 clientName:[self _menuClientName]];
-      NSDebugLog(@"GBMenuClient: Successfully sent menu update to Menu.app");
-      NSDebugLog(@"GBMenuClient: Updated GNUstep menu for window %@", windowId);
+      return;
     }
-  @catch (NSException *exception)
+  NSDictionary *menuData = [self _serializeMenu:m];
+  if (menuData != nil)
     {
-      NSDebugLog(@"GBMenuClient: Exception sending GNUstep menu: %@, falling back to standard menu", exception);
-      if (!gForceExternalMenuByEnv)
-        {
-          [self _setStandardMenu: m forWindow: w];
-        }
+      [serverLink updateMenu: menuData forWindow: windowId];
     }
-  
-
 }
 
 /* Push this app's application-level menu (its main menu) to Menu.app.  This
    is the menu the global bar shows when the app is the frontmost application
    but has no window (windowless app, or the last window closed).  This
-   serializes the whole menu and waits for Menu.app, so frequent callers go
-   through _schedulePushApplicationMenu. */
+   serializes and validates the whole menu, so frequent callers go through
+   _schedulePushApplicationMenu. */
 - (void) _pushApplicationMenu
 {
   NSMenu *mainMenu = [NSApp mainMenu];
@@ -655,29 +585,15 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
       return;
     }
 
-  if (![self _ensureMenuClientRegistered])
-    {
-      return;
-    }
-  if (![self _ensureMenuServerConnection])
+  if (![self _ensureMenuClientRegistered: NO])
     {
       return;
     }
 
-  @try
+  NSDictionary *menuData = [self _serializeMenu:mainMenu];
+  if (menuData != nil)
     {
-      NSDictionary *menuData = [self _serializeMenu:mainMenu];
-      if (!menuData)
-        {
-          return;
-        }
-      [(id<GSGNUstepMenuServer>)menuServerProxy updateMenuForApplication:menuData
-                                                              clientName:[self _menuClientName]];
-      NSDebugLog(@"GBMenuClient: Pushed application-level menu to Menu.app");
-    }
-  @catch (NSException *exception)
-    {
-      NSDebugLog(@"GBMenuClient: Exception pushing application-level menu: %@", exception);
+      [serverLink updateApplicationMenu: menuData];
     }
 }
 
@@ -706,59 +622,43 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
 // bar when the user next looks at it.
 - (void)_pushMenuEnabledStates
 {
-  if (!menuServerProxy) return;
-
+  NSDictionary *windowData = nil;
+  NSMenu *windowMenu = nil;
   NSWindow *keyWindow = [NSApp keyWindow];
-  if (!keyWindow) return;
+  NSNumber *windowId = keyWindow ? [self _windowIdentifierForWindow:keyWindow] : nil;
 
-  NSNumber *windowId = [self _windowIdentifierForWindow:keyWindow];
-  if (!windowId) return;
-
-  NSMenu *menu = [menuByWindowId objectForKey:windowId];
-  if (!menu) return;
-
-  @try
+  if (windowId != nil)
+    {
+      windowMenu = [menuByWindowId objectForKey:windowId];
+    }
+  if (windowMenu != nil)
     {
       // Recursively validate ALL items (visible and hidden) before we push
       // states to Menu.app.  Without this, submenu items retain stale
       // enabled/state values.
-      [self _recursiveMenuUpdate:menu];
-
-      // Serialize with index paths - includes fresh enabled/state after [menu update]
-      NSDictionary *menuData = [self _serializeMenuWithIndexPaths:menu];
-      if (menuData)
+      [self _recursiveMenuUpdate:windowMenu];
+      windowData = [self _serializeMenuWithIndexPaths:windowMenu];
+      if (windowData != nil)
         {
-          [(id<GSGNUstepMenuServer>)menuServerProxy
-            updateMenuEnabledStatesForWindow:windowId
-                                    menuData:menuData
-                                  clientName:[self _menuClientName]];
-          NSDebugLog(@"GBMenuClient: Pushed enabled states for window %@", windowId);
+          [serverLink updateStates: windowData forWindow: windowId];
         }
-    }
-  @catch (NSException *exception)
-    {
-      NSDebugLog(@"GBMenuClient: Exception pushing enabled states: %@", exception);
     }
 
   /* Also refresh the application-level menu's enabled/state values so a
-     windowless frontmost app sees fresh states in the menu bar. */
+     windowless frontmost app sees fresh states in the menu bar.  It is
+     usually the same menu as the window's, already validated above. */
   NSMenu *mainMenu = [NSApp mainMenu];
-  if (mainMenu && [mainMenu numberOfItems] > 0)
+  if (mainMenu != nil && [mainMenu numberOfItems] > 0)
     {
-      @try
+      NSDictionary *appData = windowData;
+      if (mainMenu != windowMenu || appData == nil)
         {
           [self _recursiveMenuUpdate:mainMenu];
-          NSDictionary *appMenuData = [self _serializeMenuWithIndexPaths:mainMenu];
-          if (appMenuData)
-            {
-              [(id<GSGNUstepMenuServer>)menuServerProxy
-                updateApplicationMenuEnabledStates:appMenuData
-                                        clientName:[self _menuClientName]];
-            }
+          appData = [self _serializeMenuWithIndexPaths:mainMenu];
         }
-      @catch (NSException *exception)
+      if (appData != nil)
         {
-          NSDebugLog(@"GBMenuClient: Exception pushing application enabled states: %@", exception);
+          [serverLink updateApplicationStates: appData];
         }
     }
 }
@@ -825,19 +725,9 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
       BOOL hadMenu = ([menuByWindowId objectForKey:windowId] != nil);
       [menuByWindowId removeObjectForKey:windowId];
 
-      if (hadMenu && [self _ensureMenuServerConnection])
+      if (hadMenu)
         {
-          @try
-            {
-              NSDebugLog(@"GBMenuClient: Unregistering window %@ from Menu.app", windowId);
-              [(id<GSGNUstepMenuServer>)menuServerProxy unregisterWindow:windowId
-                                                                clientName:[self _menuClientName]];
-            }
-          @catch (NSException *exception)
-            {
-              NSDebugLog(@"GBMenuClient: Exception unregistering window %@: %@", windowId, exception);
-              NSDebugLog(@"GBMenuClient: Exception unregistering window %@: %@", windowId, exception);
-            }
+          [serverLink unregisterWindow: windowId];
         }
 
       NSDebugLog(@"GBMenuClient: Menu is nil or empty, using standard menu for window: %@", w);
@@ -854,7 +744,7 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
 
   [menuByWindowId setObject:m forKey:windowId];
 
-  if (![self _ensureMenuClientRegistered])
+  if (![self _ensureMenuClientRegistered: NO])
     {
       NSDebugLog(@"GBMenuClient: Failed to register GNUstep menu client, using standard menu for window: %@", w);
       NSDebugLog(@"GBMenuClient: Failed to register GNUstep menu client, using standard menu for window: %@", w);
@@ -862,14 +752,6 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
         {
           [self _setStandardMenu: m forWindow: w];
         }
-      return;
-    }
-
-  if (![self _ensureMenuServerConnection])
-    {
-      NSDebugLog(@"GBMenuClient: GNUstep menu server unavailable, automatic Menu.app restart disabled for window: %@", w);
-      NSDebugLog(@"GBMenuClient: GNUstep menu server unavailable, automatic Menu.app restart disabled for window: %@", w);
-      // [[GBMenuRelaunchManager sharedManager] relaunchMenuProcessIfSnapshotAvailable];
       return;
     }
 

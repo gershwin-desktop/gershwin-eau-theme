@@ -4,6 +4,7 @@
  */
 
 #import <AppKit/AppKit.h>
+#import "GBMenuServerLink.h"
 
 @protocol GSGNUstepMenuClient <NSObject>
 - (oneway void)activateMenuItemAtPath:(NSArray *)indexPath
@@ -42,16 +43,14 @@
  * under any theme.  Started when the bundle finishes loading, which is inside
  * -[NSApplication _init] (before the theme loads and before any main menu
  * exists), so it sees every later menu change. */
-@interface GBMenuClient : NSObject <GSGNUstepMenuClient>
+@interface GBMenuClient : NSObject <GSGNUstepMenuClient, GBMenuServerLinkDelegate>
 {
   NSMutableDictionary *menuByWindowId;
   NSString *menuClientName;
   NSConnection *menuClientConnection;
   NSPort *menuClientReceivePort;
-  NSConnection *menuServerConnection;
-  id menuServerProxy;
+  GBMenuServerLink *serverLink;
   BOOL menuServerAvailable;
-  BOOL menuServerConnected;
   NSTimer *menuClientVerifyTimer;
 }
 
