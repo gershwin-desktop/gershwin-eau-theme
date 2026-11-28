@@ -40,6 +40,51 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
   return NO;
 }
 
+/* libs-base sends a (bycopy id) return value as a proxy all the same, and
+ * Menu.app then reads the menu states one Distributed Objects round trip
+ * per element, each answered by this app's main thread.  An array that
+ * replaces itself by itself for the port coder travels as a copy in the
+ * one reply. */
+@interface GBCopiedArray : NSArray
+{
+  NSArray *items;
+}
+- (id) initWithItems: (NSArray *)array;
+@end
+
+@implementation GBCopiedArray
+
+- (id) initWithItems: (NSArray *)array
+{
+  if ((self = [super init]) != nil)
+    {
+      items = array;
+    }
+  return self;
+}
+
+- (NSUInteger) count
+{
+  return [items count];
+}
+
+- (id) objectAtIndex: (NSUInteger)index
+{
+  return [items objectAtIndex: index];
+}
+
+- (id) replacementObjectForPortCoder: (NSPortCoder *)coder
+{
+  return self;
+}
+
+- (Class) classForPortCoder
+{
+  return [NSArray class];
+}
+
+@end
+
 @implementation GBMenuClient
 
 /* Start as soon as this bundle is loaded rather than on first use: the menu
@@ -891,7 +936,8 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
     if ([item isSeparatorItem]) continue;
     NSString *title = [item title];
     if (!title || [title length] == 0) continue;
-    [result addObject:@[ title, @([item isEnabled]), @([item state]) ]];
+    NSArray *entry = @[ title, @([item isEnabled]), @([item state]) ];
+    [result addObject:[[GBCopiedArray alloc] initWithItems: entry]];
     if ([item hasSubmenu]) {
       [result addObjectsFromArray:[self _collectFlatStates:[item submenu]]];
     }
@@ -957,7 +1003,7 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
 
   // Return a flat array of @[title, enabled, state] triples.
   // No nested dictionaries - copies over DO in one batch instantly.
-  NSArray *flat = [self _collectFlatStates:menu];
+  NSArray *flat = [[GBCopiedArray alloc] initWithItems: [self _collectFlatStates:menu]];
   NSDebugLog(@"GBMenuClient: validateMenuStateForWindow: returning %lu flat items for window %@",
          (unsigned long)[flat count], windowId);
   return flat;
