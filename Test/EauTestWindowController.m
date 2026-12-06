@@ -218,6 +218,16 @@ static id makeInputField(Class fieldClass, CGFloat width)
   [pullDown addItemsWithTitles: @[ @"Actions", @"Rename", @"Duplicate" ]];
   [form addRowWithLabel: @"Pop-Up Buttons:" controls: @[ popUp, pullDown ]];
 
+  NSPopUpButton *offPopUp = [[NSPopUpButton alloc]
+    initWithFrame: NSMakeRect(0, 0, 160, METRICS_TEXT_INPUT_FIELD_HEIGHT) pullsDown: NO];
+  [offPopUp addItemsWithTitles: @[ @"Device" ]];
+  [offPopUp setEnabled: NO];
+  NSPopUpButton *offPullDown = [[NSPopUpButton alloc]
+    initWithFrame: NSMakeRect(0, 0, 160, METRICS_TEXT_INPUT_FIELD_HEIGHT) pullsDown: YES];
+  [offPullDown addItemsWithTitles: @[ @"Device", @"Rename" ]];
+  [offPullDown setEnabled: NO];
+  [form addRowWithLabel: @"Disabled:" controls: @[ offPopUp, offPullDown ]];
+
   NSSegmentedControl *segments = [[NSSegmentedControl alloc]
     initWithFrame: NSMakeRect(0, 0, 240, METRICS_TEXT_INPUT_FIELD_HEIGHT)];
   [segments setSegmentCount: 3];

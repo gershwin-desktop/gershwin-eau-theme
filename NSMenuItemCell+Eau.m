@@ -102,10 +102,43 @@ static NSRect EauPixelAlignedImageRect(NSView *view, NSPoint origin, NSSize size
   return originalRect;
 }
 
+NSColor *EauDisabledMenuTextColor(void)
+{
+  return [NSColor colorWithCalibratedWhite: 0.65 alpha: 1.0];
+}
+
+/* Dark artwork keeps its black next to a gray disabled title, so a copy painted
+   in the title's gray stands in for it. */
+NSImage *EauDisabledCopy(NSImage *image)
+{
+  static NSMutableDictionary *cache;
+  NSValue *key = [NSValue valueWithNonretainedObject: image];
+  NSImage *copy = [cache objectForKey: key];
+
+  if (image == nil || copy != nil)
+    {
+      return copy != nil ? copy : image;
+    }
+  copy = [[NSImage alloc] initWithSize: [image size]];
+  [copy lockFocus];
+  [EauDisabledMenuTextColor() set];
+  NSRectFill(NSMakeRect(0, 0, [image size].width, [image size].height));
+  [image drawAtPoint: NSZeroPoint fromRect: NSZeroRect
+           operation: NSCompositeDestinationIn fraction: 1.0];
+  [copy unlockFocus];
+  if (cache == nil)
+    {
+      cache = [NSMutableDictionary new];
+    }
+  [cache setObject: copy forKey: key];
+  return copy;
+}
+
+
 // Swizzled implementation for textColor - returns lighter grey for disabled menu items
 - (NSColor *)eau_textColor {
   if (EauThemeIsActive() && ![self isEnabled]) {
-    return [NSColor colorWithCalibratedWhite: 0.65 alpha: 1.0];
+    return EauDisabledMenuTextColor();
   }
   return [self eau_textColor];
 }
@@ -143,6 +176,12 @@ static NSRect EauPixelAlignedImageRect(NSView *view, NSPoint origin, NSSize size
   NSString *title = [item title];
   if (image && EauThemeIsActive())
     {
+      /* A pop-up button's arrow is dark artwork; disabled, it takes the gray
+         of the title beside it. */
+      if (![self isEnabled] && [self isKindOfClass: [NSPopUpButtonCell class]])
+        {
+          image = EauDisabledCopy(image);
+        }
       NSSize imgSize = [image size];
       if (!title || [title length] == 0)
         {

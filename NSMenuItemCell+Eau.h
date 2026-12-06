@@ -6,3 +6,9 @@
 - (void) EAUdrawKeyEquivalentWithFrame: (NSRect)cellFrame inView: (NSView*)controlView;
 - (NSString*) EAUconvertKeyEquivalentToMacStyle: (NSString*)keyEquivalent withModifiers: (NSUInteger)modifierMask;
 @end
+
+/* The gray a disabled menu item title is drawn in; arrows next to it match. */
+NSColor *EauDisabledMenuTextColor(void);
+
+/* A copy of a dark glyph painted in that gray. */
+NSImage *EauDisabledCopy(NSImage *image);
