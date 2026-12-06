@@ -106,6 +106,133 @@ NSString * const kEauIsDefaultButton = @"kEauIsDefaultButton";
                                                                        yRadius: radius];
   return roundedRectanglePath;
 }
+/* A glossy button reads as a thick glass body: a bright sheen lies along the
+   upper part, inset from the edge with rounded ends so it looks like a
+   reflection on the surface, and a soft glow rises from the bottom edge where
+   light comes through the glass.  Both are clipped to the button and follow
+   its roundness; buttons taller than a control row are left alone. */
+- (void) _eau_addGlassToPath: (NSBezierPath *)path
+                       frame: (NSRect)frame
+                      radius: (CGFloat)radius
+                       color: (NSColor *)color
+{
+  CGFloat height = NSHeight(frame);
+  if (height > 30.0 || NSWidth(frame) < 2.0 * height)
+    {
+      return;
+    }
+
+  /* A saturated body, the default button's blue, is already vivid; the sheen
+     and glow on it are toned down so it does not turn into glare. */
+  CGFloat strength = ([EauSafeCalibratedRGB(color) saturationComponent] > 0.25) ? 0.78 : 1.0;
+  BOOL flipped = [[NSView focusView] isFlipped];
+  /* Gradients below start at the top of the button. */
+  CGFloat topDown = flipped ? 90 : -90;
+  CGFloat sheenHeight = floor(height * 0.46);
+  CGFloat glowHeight = floor(height * 0.34);
+  NSRect sheenRect = NSMakeRect(NSMinX(frame) + 3, 0, NSWidth(frame) - 6, sheenHeight);
+  NSRect glowRect = NSMakeRect(NSMinX(frame) + 4, 0, NSWidth(frame) - 8, glowHeight);
+  sheenRect.origin.y = flipped ? NSMinY(frame) + 1.5 : NSMaxY(frame) - 1.5 - sheenHeight;
+  glowRect.origin.y = flipped ? NSMaxY(frame) - 1.0 - glowHeight : NSMinY(frame) + 1.0;
+
+  NSBezierPath *sheen = [NSBezierPath bezierPathWithRoundedRect: sheenRect
+                                                        xRadius: MIN(sheenHeight / 2.0, MAX(radius - 2.0, 1.0))
+                                                        yRadius: MIN(sheenHeight / 2.0, MAX(radius - 2.0, 1.0))];
+  NSBezierPath *glow = [NSBezierPath bezierPathWithRoundedRect: glowRect
+                                                       xRadius: MIN(glowHeight / 2.0, MAX(radius - 3.0, 1.0))
+                                                       yRadius: MIN(glowHeight / 2.0, MAX(radius - 3.0, 1.0))];
+
+  /* The glass has thickness: a darker rim runs around the inside of the
+     outline, heaviest along the top and fading toward the bottom. */
+  NSRect innerRect = NSInsetRect(frame, 2.0, 2.0);
+  NSBezierPath *rim = [NSBezierPath bezierPathWithRoundedRect: frame
+                                                      xRadius: radius
+                                                      yRadius: radius];
+  [rim appendBezierPath: [NSBezierPath bezierPathWithRoundedRect: innerRect
+                                                         xRadius: MAX(radius - 2.0, 1.0)
+                                                         yRadius: MAX(radius - 2.0, 1.0)]];
+  [rim setWindingRule: NSEvenOddWindingRule];
+
+  [NSGraphicsContext saveGraphicsState];
+  [path addClip];
+  [[[NSGradient alloc] initWithStartingColor: [NSColor colorWithCalibratedWhite: 0.0 alpha: 0.30]
+                                 endingColor: [NSColor colorWithCalibratedWhite: 0.0 alpha: 0.06]]
+    drawInBezierPath: rim angle: topDown];
+  [NSGraphicsContext restoreGraphicsState];
+
+  [NSGraphicsContext saveGraphicsState];
+  [path addClip];
+  [[[NSGradient alloc] initWithStartingColor: [NSColor colorWithCalibratedWhite: 1.0 alpha: 0.95 * strength]
+                                 endingColor: [NSColor colorWithCalibratedWhite: 1.0 alpha: 0.22 * strength]]
+    drawInBezierPath: sheen angle: topDown];
+  [[[NSGradient alloc] initWithStartingColor: [NSColor colorWithCalibratedWhite: 1.0 alpha: 0.18 * strength]
+                                 endingColor: [NSColor colorWithCalibratedWhite: 1.0 alpha: 0.55 * strength]]
+    drawInBezierPath: glow angle: topDown];
+  [NSGraphicsContext restoreGraphicsState];
+}
+
+/* A pill is a cylinder with a half sphere at each end.  A sphere lit from
+   above is brightest on its upper side and falls off evenly toward its rim,
+   so each end gets a radial shade centered a little above the middle of the
+   cap, fading from nothing at the center to a soft dark at the rim.  The
+   straight middle keeps the plain top-to-bottom gradient.  Anything less
+   round than a pill is left alone. */
+- (void) _eau_shadePillEndsOfPath: (NSBezierPath *)path
+                            frame: (NSRect)frame
+                           radius: (CGFloat)radius
+{
+  if (radius < NSHeight(frame) / 2.0 - 0.5 || NSWidth(frame) <= 2.0 * radius)
+    {
+      return;
+    }
+
+  NSColor *clear = [NSColor colorWithCalibratedWhite: 0.0 alpha: 0.0];
+  NSColor *rim = [NSColor colorWithCalibratedWhite: 0.0 alpha: 0.26];
+  NSGradient *sphere = [[NSGradient alloc] initWithColorsAndLocations:
+    clear, 0.0, clear, 0.35, rim, 1.0, nil];
+  /* The shade must be gone where the cap meets the straight middle, or a
+     seam shows there: it is faded out toward the inner edge of the cap. */
+  NSGradient *fadeOut = [[NSGradient alloc] initWithStartingColor:
+                             [NSColor colorWithCalibratedWhite: 0.0 alpha: 1.0]
+                                                      endingColor:
+                             [NSColor colorWithCalibratedWhite: 0.0 alpha: 0.0]];
+  CGFloat capWidth = radius;
+  CGFloat height = NSHeight(frame);
+
+  NSSize capSize = NSMakeSize(capWidth, height);
+  NSImage *mask = [[NSImage alloc] initWithSize: capSize];
+  [mask lockFocus];
+  [fadeOut drawInRect: NSMakeRect(0, 0, capWidth, height) angle: 0];
+  [mask unlockFocus];
+
+  NSImage *leftCap = [[NSImage alloc] initWithSize: capSize];
+  [leftCap lockFocus];
+  /* In the image, up is +y; drawing it with respectFlipped keeps it up. */
+  NSPoint center = NSMakePoint(capWidth, height / 2.0 + radius * 0.15);
+  [sphere drawFromCenter: center radius: 0
+                toCenter: center radius: radius * 1.15
+                 options: 0];
+  [mask drawInRect: NSMakeRect(0, 0, capWidth, height) fromRect: NSZeroRect
+         operation: NSCompositeDestinationIn fraction: 1.0];
+  [leftCap unlockFocus];
+
+  [NSGraphicsContext saveGraphicsState];
+  [path addClip];
+  NSRect leftRect = NSMakeRect(NSMinX(frame), NSMinY(frame), capWidth, height);
+  NSRect rightRect = NSMakeRect(NSMaxX(frame) - capWidth, NSMinY(frame), capWidth, height);
+  [leftCap drawInRect: leftRect fromRect: NSZeroRect operation: NSCompositeSourceOver
+             fraction: 1.0 respectFlipped: YES hints: nil];
+  /* The right cap is the left one turned around. */
+  NSAffineTransform *mirror = [NSAffineTransform transform];
+  [mirror translateXBy: NSMidX(rightRect) yBy: 0];
+  [mirror scaleXBy: -1 yBy: 1];
+  [mirror translateXBy: -NSMidX(rightRect) yBy: 0];
+  [mirror concat];
+  [leftCap drawInRect: rightRect fromRect: NSZeroRect operation: NSCompositeSourceOver
+             fraction: 1.0 respectFlipped: YES hints: nil];
+  [NSGraphicsContext restoreGraphicsState];
+}
+
 - (void) _drawRoundBezel: (NSRect)cellFrame
                withColor: (NSColor*)backgroundColor
                andRadius: (CGFloat) radius
@@ -117,6 +244,8 @@ NSString * const kEauIsDefaultButton = @"kEauIsDefaultButton";
 
   NSBezierPath* roundedRectanglePath = [self _roundBezierPath: cellFrame withRadius: radius];
   [buttonBackgroundGradient drawInBezierPath: roundedRectanglePath angle: -90];
+  [self _eau_shadePillEndsOfPath: roundedRectanglePath frame: cellFrame radius: radius];
+  [self _eau_addGlassToPath: roundedRectanglePath frame: cellFrame radius: radius color: backgroundColor];
   [strokeColorButton setStroke];
   [roundedRectanglePath setLineWidth: 1];
   [roundedRectanglePath stroke];
@@ -200,6 +329,11 @@ NSString * const kEauIsDefaultButton = @"kEauIsDefaultButton";
                                      topLeft: tl topRight: tr
                                    bottomLeft: bl bottomRight: br];
   [buttonBackgroundGradient drawInBezierPath: path angle: -90];
+  if (tl == tr && tr == bl && bl == br)
+    {
+      [self _eau_shadePillEndsOfPath: path frame: cellFrame radius: tl];
+      [self _eau_addGlassToPath: path frame: cellFrame radius: tl color: backgroundColor];
+    }
 
   /* Stroke the outline, but only once per touching edge: a squared left or
    * right corner means the button touches a neighbour in the bar, so that
