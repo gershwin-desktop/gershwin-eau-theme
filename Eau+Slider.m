@@ -79,11 +79,66 @@
     }
 }
 
+/* The knob of a linear slider is a pentagon whose point faces the tick marks
+   (down for a horizontal slider and right for a vertical one when the marks
+   are at their default side).  The shape is described once with `across`
+   running along the base and `along` from the base to the tip, then mapped
+   into the knob rectangle for the direction it points. */
+typedef enum { EauKnobPointsDown, EauKnobPointsUp, EauKnobPointsLeft, EauKnobPointsRight } EauKnobDirection;
+
+static NSBezierPath *EauArrowKnobPath(NSRect r, EauKnobDirection direction, BOOL flipped)
+{
+  static const CGFloat shape[5][2] = {
+    {0.2, 0.0}, {0.8, 0.0}, {0.8, 0.6}, {0.5, 1.0}, {0.2, 0.6}
+  };
+  NSBezierPath *path = [NSBezierPath bezierPath];
+
+  for (int i = 0; i < 5; i++)
+    {
+      CGFloat across = shape[i][0];
+      CGFloat along = shape[i][1];
+      CGFloat x, y;
+
+      switch (direction)
+        {
+          case EauKnobPointsDown:
+            x = across; y = 1.0 - along;
+            break;
+          case EauKnobPointsUp:
+            x = across; y = along;
+            break;
+          case EauKnobPointsLeft:
+            x = 1.0 - along; y = across;
+            break;
+          default:
+            x = along; y = across;
+            break;
+        }
+      if (flipped)
+        {
+          y = 1.0 - y;
+        }
+      NSPoint point = NSMakePoint(NSMinX(r) + x * NSWidth(r), NSMinY(r) + y * NSHeight(r));
+      if (i == 0)
+        {
+          [path moveToPoint: point];
+        }
+      else
+        {
+          [path lineToPoint: point];
+        }
+    }
+  [path closePath];
+  [path setLineJoinStyle: NSRoundLineJoinStyle];
+  return path;
+}
+
 - (void) drawKnobInCell: (NSCell *)cell
 {
   NSView *controlView = [cell controlView];
   NSSliderCell *sliderCell = (NSSliderCell *)cell;
-  NSRect r = 	[sliderCell knobRectFlipped: [controlView isFlipped]];
+  BOOL flipped = [controlView isFlipped];
+  NSRect r = 	[sliderCell knobRectFlipped: flipped];
   r.size.height += 2;
   r.size.width += 2;
   r.origin.x -= 1;
@@ -92,22 +147,42 @@
                                              green: 0.9
                                               blue: 0.9
                                              alpha: 1];
-  if (![cell isEnabled])
+  BOOL enabled = [cell isEnabled];
+
+  if ([sliderCell sliderType] != NSLinearSlider)
     {
-      /* The bezel strokes every knob in the full control stroke colour;
-       * a disabled knob is drawn faded as a whole instead. */
-      CGFloat radius = MIN(NSWidth(r), NSHeight(r)) / 2;
-      NSRect circle = NSMakeRect(NSMidX(r) - radius, NSMinY(r),
-                                 radius * 2, radius * 2);
-      NSBezierPath *knob =
-        [NSBezierPath bezierPathWithOvalInRect: NSInsetRect(circle, 0.5, 0.5)];
-      [[self fadedForDisabled: color] setFill];
-      [knob fill];
-      [[self fadedForDisabled: [Eau controlStrokeColor]] setStroke];
-      [knob stroke];
+      [self drawCircularBezel: r withColor: color];
       return;
     }
-  [self drawCircularBezel:r  withColor: color];
+
+  BOOL horizontal = ([sliderCell isVertical] == NO);
+  BOOL marksTowardMax = ([sliderCell tickMarkPosition] == NSTickMarkAbove);
+  EauKnobDirection direction;
+  if (horizontal)
+    {
+      direction = marksTowardMax ? EauKnobPointsUp : EauKnobPointsDown;
+    }
+  else
+    {
+      direction = marksTowardMax ? EauKnobPointsLeft : EauKnobPointsRight;
+    }
+
+  NSBezierPath *knob = EauArrowKnobPath(NSInsetRect(r, 1.5, 1.5), direction, flipped);
+  CGFloat dim = [cell isHighlighted] ? 0.86 : 1.0;
+  NSColor *top = [NSColor colorWithCalibratedWhite: 0.99 * dim alpha: 1];
+  NSColor *bottom = [NSColor colorWithCalibratedWhite: 0.80 * dim alpha: 1];
+  NSColor *stroke = [Eau controlStrokeColor];
+  if (!enabled)
+    {
+      top = [self fadedForDisabled: top];
+      bottom = [self fadedForDisabled: bottom];
+      stroke = [self fadedForDisabled: stroke];
+    }
+  [[[NSGradient alloc] initWithStartingColor: top endingColor: bottom]
+    drawInBezierPath: knob angle: flipped ? 90 : -90];
+  [stroke setStroke];
+  [knob setLineWidth: 1];
+  [knob stroke];
 }
 
 /* Halfway to the window's background: still there, clearly not usable. */
