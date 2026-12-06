@@ -16,13 +16,12 @@
 
     // TS: unused
     // NSColor* buttonStroke = [Eau controlStrokeColor];
-    NSColor* buttonFill = [NSColor colorWithCalibratedRed: 0.58 green: 0.58 blue: 0.58 alpha: 1];
-    NSColor* buttonFillLight = [NSColor colorWithCalibratedRed: 0.663 green: 0.663 blue: 0.663 alpha: 1];
-
+    /* A selected segment reads as pressed in: darker toward the top, with a
+       soft shadow falling from the top edge. */
     NSGradient* buttonGradient = [[NSGradient alloc] initWithColorsAndLocations:
-      buttonFill, 0.0,
-      buttonFill, 0.64,
-      buttonFillLight, 1.0, nil];
+      [NSColor colorWithCalibratedWhite: 0.64 alpha: 1], 0.0,
+      [NSColor colorWithCalibratedWhite: 0.55 alpha: 1], 0.5,
+      [NSColor colorWithCalibratedWhite: 0.46 alpha: 1], 1.0, nil];
 
     CGFloat button2CornerRadius = 4;
     NSRect button2Rect = cellFrame;
@@ -51,7 +50,19 @@
         buttonPath = [NSBezierPath bezierPathWithRect: button2Rect];
       }
     if(state == GSThemeSelectedState)
-      [buttonGradient drawInBezierPath: buttonPath angle: 90];
+      {
+        [buttonGradient drawInBezierPath: buttonPath angle: 90];
+        [NSGraphicsContext saveGraphicsState];
+        [buttonPath addClip];
+        NSGradient *innerShadow = [[NSGradient alloc] initWithStartingColor:
+                                       [NSColor colorWithCalibratedWhite: 0 alpha: 0.0]
+                                                                endingColor:
+                                       [NSColor colorWithCalibratedWhite: 0 alpha: 0.35]];
+        [innerShadow drawInRect: NSMakeRect(NSMinX(button2Rect), NSMaxY(button2Rect) - 5,
+                                            NSWidth(button2Rect), 5)
+                          angle: 90];
+        [NSGraphicsContext restoreGraphicsState];
+      }
     else
       [normalButtongradient drawInBezierPath: buttonPath angle: 90];
 

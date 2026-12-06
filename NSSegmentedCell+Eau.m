@@ -56,8 +56,8 @@
         }
       offsetX += frame.size.width;
       offsetX = floor(offsetX) + 0.5;
-      [linesPath moveToPoint: NSMakePoint(offsetX, NSMinY(frame) + 3)];
-      [linesPath lineToPoint: NSMakePoint(offsetX, NSMaxY(frame) - 3)];
+      [linesPath moveToPoint: NSMakePoint(offsetX, NSMinY(frame) + 1)];
+      [linesPath lineToPoint: NSMakePoint(offsetX, NSMaxY(frame) - 1)];
     }
   [linesPath stroke];
 }
@@ -140,13 +140,27 @@ static void EauDimDisabledSegments(NSSegmentedCell *xself, NSRect cellFrame,
    should pass the full segment frame to -_drawText:inFrame:. */
 @interface NSSegmentedCell (EauLabelCentering)
 - (void) EAU_drawText: (NSString *)string inFrame: (NSRect)frame;
+- (void) EAU_drawSegment: (NSInteger)segment inFrame: (NSRect)frame withView: (NSView *)view;
 @end
+
+/* -_drawText:inFrame: does not say which segment it draws, and a selected
+   segment needs light text on its dark fill. */
+static NSInteger EauSegmentBeingDrawn = -1;
 
 @implementation NSSegmentedCell (EauLabelCentering)
 
 + (void) load
 {
   Class cls = [NSSegmentedCell class];
+  {
+    Method drawSegment = class_getInstanceMethod(cls, @selector(drawSegment:inFrame:withView:));
+    Method eauDrawSegment = class_getInstanceMethod(cls, @selector(EAU_drawSegment:inFrame:withView:));
+
+    if (drawSegment != NULL && eauDrawSegment != NULL)
+      {
+        method_exchangeImplementations(drawSegment, eauDrawSegment);
+      }
+  }
   SEL origSel = @selector(_drawText:inFrame:);
   SEL swizSel = @selector(EAU_drawText:inFrame:);
   Method orig = class_getInstanceMethod(cls, origSel);
@@ -170,6 +184,13 @@ static void EauDimDisabledSegments(NSSegmentedCell *xself, NSRect cellFrame,
     }
 }
 
+- (void) EAU_drawSegment: (NSInteger)segment inFrame: (NSRect)frame withView: (NSView *)view
+{
+  EauSegmentBeingDrawn = segment;
+  [self EAU_drawSegment: segment inFrame: frame withView: view];
+  EauSegmentBeingDrawn = -1;
+}
+
 - (void) EAU_drawText: (NSString *)string inFrame: (NSRect)frame
 {
   if (EauThemeIsActive() && [self alignment] == NSCenterTextAlignment)
@@ -181,6 +202,25 @@ static void EauDimDisabledSegments(NSSegmentedCell *xself, NSRect cellFrame,
 
       frame.origin.x -= off;
       frame.size.width += off;
+    }
+  if (EauThemeIsActive() && EauSegmentBeingDrawn >= 0
+      && [self isSelectedForSegment: EauSegmentBeingDrawn] && [self isEnabled])
+    {
+      /* Light text with a soft dark shadow on the dark selected fill. */
+      NSMutableDictionary *attributes =
+        [[self _nonAutoreleasedTypingAttributes] mutableCopy];
+      NSSize size = [string sizeWithAttributes: attributes];
+      NSShadow *shadow = [[NSShadow alloc] init];
+
+      [shadow setShadowColor: [NSColor colorWithCalibratedWhite: 0 alpha: 0.45]];
+      [shadow setShadowOffset: NSMakeSize(0, -1)];
+      [shadow setShadowBlurRadius: 0];
+      [attributes setObject: [NSColor whiteColor] forKey: NSForegroundColorAttributeName];
+      [attributes setObject: shadow forKey: NSShadowAttributeName];
+      frame.origin.y = NSMidY(frame) - size.height / 2;
+      frame.size.height = size.height;
+      [string drawInRect: frame withAttributes: attributes];
+      return;
     }
   [self EAU_drawText: string inFrame: frame];
 }
