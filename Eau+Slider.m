@@ -46,11 +46,18 @@
   CGFloat length = 4;
   /* The knob's center travels over the cell minus the knob itself, so the
      marks are spread over that range to line up with it. */
-  CGFloat thickness = [cell knobThickness];
+  NSRect knob = [cell knobRectFlipped: flipped];
+  CGFloat thickness = horizontal ? NSWidth(knob) : NSHeight(knob);
 
   for (NSInteger i = 0; i < count; i++)
     {
       CGFloat fraction = (count > 1) ? (CGFloat)i / (count - 1) : 0.5;
+      /* libs-gui mirrors the value of a vertical slider in a flipped view, so the
+         mark for the largest value sits where the knob goes for it. */
+      if (!horizontal && flipped)
+        {
+          fraction = 1.0 - fraction;
+        }
 
       if (horizontal)
         {
@@ -86,6 +93,7 @@
   if (type == NSLinearSlider)
     {
       BOOL horizontal = (rect.size.width > rect.size.height);
+      NSRect cellRect = rect;
 
       //// Color Declarations
       NSColor* strokeBaseColor = [NSColor colorWithCalibratedRed: 0.733 green: 0.733 blue: 0.733 alpha: 1];
@@ -141,7 +149,7 @@
                           horizontal: horizontal
                              flipped: flipped
                           trackFrame: r
-                           cellFrame: rect];
+                           cellFrame: cellRect];
     }
 }
 

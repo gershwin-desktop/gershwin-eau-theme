@@ -254,6 +254,7 @@ static id makeInputField(Class fieldClass, CGFloat width)
   [vertical setMinValue: 0];
   [vertical setMaxValue: 100];
   [vertical setDoubleValue: 40];
+  [vertical setNumberOfTickMarks: 6];
   [form addRowWithLabel: @"Vertical:" controls: @[ vertical ]];
 
   NSTextField *stepperValue = makeInputField([NSTextField class], 60);
