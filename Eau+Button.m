@@ -233,10 +233,22 @@ NSString * const kEauIsDefaultButton = @"kEauIsDefaultButton";
   [NSGraphicsContext restoreGraphicsState];
 }
 
+/* Buttons a control row high or less cast a shadow; taller ones do not. */
+- (void) _eau_registerShadowForFrame: (NSRect)frame radius: (CGFloat)radius
+{
+  NSView *view = [NSView focusView];
+
+  if ([view isKindOfClass: [NSButton class]] && NSHeight(frame) <= 30.0)
+    {
+      EauRegisterButtonShadow(view, frame, MIN(radius, NSHeight(frame) / 2.0));
+    }
+}
+
 - (void) _drawRoundBezel: (NSRect)cellFrame
                withColor: (NSColor*)backgroundColor
                andRadius: (CGFloat) radius
 {
+  [self _eau_registerShadowForFrame: cellFrame radius: radius];
 
   NSColor* strokeColorButton = [Eau controlStrokeColor];
 
@@ -323,6 +335,10 @@ NSString * const kEauIsDefaultButton = @"kEauIsDefaultButton";
                 bottomLeft: (CGFloat)bl
                bottomRight: (CGFloat)br
 {
+  if (tl == tr && tr == bl && bl == br)
+    {
+      [self _eau_registerShadowForFrame: cellFrame radius: tl];
+    }
   NSColor *strokeColorButton = [Eau controlStrokeColor];
   NSGradient *buttonBackgroundGradient = [self _bezelGradientWithColor: backgroundColor];
   NSBezierPath *path = [self _eau_roundedPath: cellFrame

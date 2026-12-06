@@ -237,6 +237,7 @@ void EauRestoreOverriddenMethods(void)
     {
       [EauGrowBoxView removeFromWindow: window];
       EauRemoveFocusOverlayFromWindow(window);
+      EauRemoveShadowOverlayFromWindow(window);
     }
 
   [self updateViewTree: frameView];

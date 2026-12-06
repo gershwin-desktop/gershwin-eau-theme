@@ -64,6 +64,11 @@ void EauRecordOriginalOverriddenMethods(void);
 void EauRemoveFocusOverlayFromWindow(NSWindow *win);
 void EauRaiseFocusOverlayInWindow(NSWindow *win);
 
+/* Button shadows (Eau+ButtonShadow.m): a button registers the frame its bezel
+ * covers when it draws; the overlay paints the shadow outside it. */
+void EauRegisterButtonShadow(NSView *button, NSRect frameInButton, CGFloat radius);
+void EauRemoveShadowOverlayFromWindow(NSWindow *window);
+
 /* Drawing helpers — declared in Eau+Drawings.h category interface,
    implemented in Eau+Drawings.m and Eau+Button.m */
 #import "Eau+Drawings.h"
