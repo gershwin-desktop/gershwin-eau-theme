@@ -13,6 +13,7 @@
 - (CGFloat)eau_imageWidth;
 - (NSRect)eau_imageRectForBounds:(NSRect)cellFrame;
 - (CGFloat)eau_keyEquivalentWidth;
+- (void)eau_drawStateImageWithFrame:(NSRect)cellFrame inView:(NSView*)controlView;
 @end
 
 /* Centering an image in a cell whose frame is fractional (menu bar items are
@@ -113,6 +114,28 @@ static NSRect EauPixelAlignedImageRect(NSView *view, NSPoint origin, NSSize size
 // when image IS the title (image + empty title), draw centered in full cell;
 // when the item has both an icon and a title, scale the icon down to the
 // theme's menuItemIconSize so a large app/prefPane icon renders small.
+/* libs-gui draws the on-state image in one color whatever the row looks like;
+   the highlighted row has white text, so the check needs a white variant. */
+- (void)eau_drawStateImageWithFrame:(NSRect)cellFrame inView:(NSView*)controlView
+{
+  NSMenuItem *item = [self menuItem];
+  NSImage *image = nil;
+
+  if (EauThemeIsActive() && [self isHighlighted] && [item state] == NSOnState
+      && [item onStateImage] == [NSImage imageNamed: @"NSMenuCheckmark"])
+    {
+      image = [NSImage imageNamed: @"NSHighlightedMenuCheckmark"];
+    }
+  if (image == nil)
+    {
+      [self eau_drawStateImageWithFrame: cellFrame inView: controlView];
+      return;
+    }
+  [self drawImage: image
+        withFrame: [self stateImageRectForBounds: cellFrame]
+           inView: controlView];
+}
+
 - (void)eau_drawImageWithFrame:(NSRect)cellFrame inView:(NSView*)controlView
 {
   NSMenuItem *item = [self menuItem];
@@ -318,6 +341,16 @@ static void initMenuItemCellSwizzling(void) {
     }
     if (!swizzledDrawImageMethod) {
       NSLog(@"NSMenuItemCell+Eau: ERROR - Could not find eau_drawImageWithFrame:inView: method on NSMenuItemCell");
+    }
+  }
+
+  // Swizzle drawStateImageWithFrame:inView: - the checkmark turns white on the
+  // highlighted row, like the text
+  {
+    Method orig = class_getInstanceMethod(menuItemCellClass, sel_registerName("drawStateImageWithFrame:inView:"));
+    Method swiz = class_getInstanceMethod(menuItemCellClass, @selector(eau_drawStateImageWithFrame:inView:));
+    if (orig && swiz && method_getImplementation(orig) != method_getImplementation(swiz)) {
+      method_exchangeImplementations(orig, swiz);
     }
   }
 
