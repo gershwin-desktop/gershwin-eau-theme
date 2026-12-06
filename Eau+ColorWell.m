@@ -27,46 +27,29 @@
           state = GSThemeNormalState;
         }
 
-	  /*
-	   * Draw border.
-	   */
-	  //[self drawButton: aRect withClip: clipRect];
+      /* A raised glass button body; the swatch sits in a recess inside it. */
+      NSColor *baseColor = (state == GSThemeHighlightedState)
+        ? [[NSColor controlColor] shadowWithLevel: 0.25]
+        : [[NSColor controlColor] shadowWithLevel: 0.1];
+      NSBezierPath *body = [NSBezierPath bezierPathWithRoundedRect: NSInsetRect(bounds, 0.5, 0.5)
+                                                           xRadius: 4
+                                                           yRadius: 4];
+      [[self _bezelGradientWithColor: baseColor] drawInBezierPath: body angle: -90];
+      [[Eau controlStrokeColor] setStroke];
+      [body setLineWidth: 1];
+      [body stroke];
 
-	  /*
-	   * Fill in control color.
-	   */
-      NSGradient * fill;
-	    NSColor * baseColor = [[NSColor controlColor] shadowWithLevel: 0.1];
-      NSColor* white = [NSColor colorWithCalibratedRed: 1 green: 1 blue: 1 alpha: 1];
-      if (state == GSThemeHighlightedState)
-	    {
-        NSColor* shadow = [baseColor shadowWithLevel: 0.5];
-        fill  = [[NSGradient alloc] initWithColorsAndLocations:
-              white, 0.0,
-              shadow, 0.20,
-              shadow, 0.23,
-              baseColor, 1.0,
-              nil];
-	    }
-	  else
-	    {
-        fill  = [[NSGradient alloc] initWithColorsAndLocations:
-          white, 0.1,
-          baseColor, 0.18, nil];
-	    }
-//	  aRect = NSInsetRect(aRect, 2.0, 2.0);
-	  //NSRectFill(NSIntersectionRect(aRect, clipRect));
-    [fill drawInRect: NSIntersectionRect(aRect, clipRect) angle: -90];
-      /*
-       * Set an inset rect for the color area
-       */
+      /* The swatch area, with a thin dark frame like a recess. */
       aRect = NSInsetRect(bounds, 6, 6);
+      NSColor *recess = [NSColor colorWithCalibratedWhite: 0.45 alpha: 1];
+      [recess set];
+      NSFrameRectWithWidth(aRect, 1);
     }
-
-    [strokeColor set];
-    NSFrameRect(bounds);
-    [strokeColor set];
-    NSFrameRectWithWidth(aRect, 1);
+  else
+    {
+      [strokeColor set];
+      NSFrameRect(bounds);
+    }
   if ([well isEnabled])
     {
       aRect = NSInsetRect(aRect, 1.0, 1.0);
