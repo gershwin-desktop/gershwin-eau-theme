@@ -325,6 +325,7 @@ static id makeInputField(Class fieldClass, CGFloat width)
     }
   [table setDataSource: (id)_listData];
   [table setUsesAlternatingRowBackgroundColors: YES];
+  [table selectRowIndexes: [NSIndexSet indexSetWithIndex: 1] byExtendingSelection: NO];
   [tableScroll setDocumentView: table];
   [form addRowWithLabel: @"Table:" controls: @[ tableScroll ]];
 

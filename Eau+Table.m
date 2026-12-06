@@ -19,6 +19,7 @@
 @end
 
 @interface Eau(EauTable)
+- (void) _eau_drawHeaderGlassInRect: (NSRect)rect flipped: (BOOL)flipped pressed: (BOOL)pressed;
 
 @end
 
@@ -202,38 +203,31 @@ static BOOL EauTableSelectionIsActive(NSTableView *tableView)
   return 17.0;
 }
 
+/* The header strip: the theme's glass gradient with one darker line under it. */
+- (void) _eau_drawHeaderGlassInRect: (NSRect)rect
+                            flipped: (BOOL)flipped
+                            pressed: (BOOL)pressed
+{
+  NSColor *basecolor = pressed
+    ? [NSColor selectedControlColor]
+    : [EauSafeCalibratedRGB([NSColor controlBackgroundColor]) shadowWithLevel: 0.1];
+  [[self _bezelGradientWithColor: basecolor] drawInRect: rect angle: -90];
+
+  NSBezierPath *edge = [NSBezierPath bezierPath];
+  CGFloat bottomY = flipped ? NSMaxY(rect) - 0.5 : NSMinY(rect) + 0.5;
+  [edge moveToPoint: NSMakePoint(NSMinX(rect), bottomY)];
+  [edge lineToPoint: NSMakePoint(NSMaxX(rect), bottomY)];
+  [edge setLineWidth: 1];
+  [[NSColor colorWithCalibratedWhite: 0.58 alpha: 1] setStroke];
+  [edge stroke];
+}
+
 - (void) drawTableCornerView: (NSView*)cornerView
                    withClip: (NSRect)aRect
 {
-  NSRect divide;
-  NSRect rect;
-
-  if ([cornerView isFlipped])
-    {
-      NSDivideRect(aRect, &divide, &rect, 1.0, NSMaxYEdge);
-    }
-  else
-    {
-      NSDivideRect(aRect, &divide, &rect, 1.0, NSMinYEdge);
-    }
-
-      NSColor * basecolor = [EauSafeCalibratedRGB([NSColor controlBackgroundColor]) shadowWithLevel: 0.1];
-      NSGradient* buttonBackgroundGradient = [self _bezelGradientWithColor: basecolor];
-      [buttonBackgroundGradient drawInRect: rect angle: -90];
-      NSBezierPath* linesPath = [NSBezierPath bezierPath];
-      [linesPath setLineWidth: 1];
-      // Removed vertical lines - only draw horizontal lines
-      [linesPath moveToPoint: NSMakePoint(rect.origin.x, NSMinY(rect))];
-      [linesPath lineToPoint: NSMakePoint(rect.origin.x + rect.size.width, NSMinY(rect))];
-
-        [linesPath moveToPoint: NSMakePoint(rect.origin.x, NSMaxY(rect))];
-        [linesPath lineToPoint: NSMakePoint(rect.origin.x + rect.size.width, NSMaxY(rect))];
-        NSColor * strokeColor = [NSColor colorWithCalibratedRed: 0.70
-                                                          green: 0.70
-                                                          blue: 0.70
-                                                          alpha: 1.0];
-              [strokeColor setStroke];
-              [linesPath stroke];
+  [self _eau_drawHeaderGlassInRect: aRect
+                           flipped: [cornerView isFlipped]
+                           pressed: NO];
 }
 
 - (void) drawTableHeaderCell: (NSTableHeaderCell *)cell
@@ -241,45 +235,26 @@ static BOOL EauTableSelectionIsActive(NSTableView *tableView)
                       inView: (NSView *)controlView
                        state: (GSThemeControlState)state
 {
-      // TS: unused
-      // NSRect rect;
+  BOOL flipped = [controlView isFlipped];
+  BOOL pressed = (state == GSThemeHighlightedState);
 
-      // Leave a 1pt thick horizontal line underneath the header
-      if (![controlView isFlipped])
-        {
-          cellFrame.origin.y++;
-        }
-      //cellFrame.size.height--;
-      NSColor * basecolor;
-      if (state == GSThemeHighlightedState)
-        {
-          basecolor = [NSColor selectedControlColor];
-        }
-      else
-        {
-          basecolor = [EauSafeCalibratedRGB([NSColor controlBackgroundColor]) shadowWithLevel: 0.1];
-        }
-        NSGradient* buttonBackgroundGradient = [self _bezelGradientWithColor: basecolor];
-        [buttonBackgroundGradient drawInRect: cellFrame angle: -90];
+  [self _eau_drawHeaderGlassInRect: cellFrame flipped: flipped pressed: pressed];
 
-        NSBezierPath* linesPath = [NSBezierPath bezierPath];
-        [linesPath setLineWidth: 1];
-        // Removed vertical line - only draw horizontal lines
-        // [linesPath moveToPoint: NSMakePoint(cellFrame.origin.x-0.5, NSMinY(cellFrame) + 5)];
-        // [linesPath lineToPoint: NSMakePoint(cellFrame.origin.x-0.5, NSMaxY(cellFrame) - 5)];
-
-        [linesPath moveToPoint: NSMakePoint(cellFrame.origin.x, NSMinY(cellFrame))];
-        [linesPath lineToPoint: NSMakePoint(cellFrame.origin.x + cellFrame.size.width, NSMinY(cellFrame))];
-
-        [linesPath moveToPoint: NSMakePoint(cellFrame.origin.x, NSMaxY(cellFrame))];
-        [linesPath lineToPoint: NSMakePoint(cellFrame.origin.x + cellFrame.size.width, NSMaxY(cellFrame))];
-
-        NSColor * strokeColor = [NSColor colorWithCalibratedRed: 0.70
-                                                          green: 0.70
-                                                          blue: 0.70
-                                                          alpha: 1.0];
-              [strokeColor setStroke];
-              [linesPath stroke];
+  /* A hairline between columns with a white one beside it so the divider
+     reads as a groove. */
+  NSBezierPath *divider = [NSBezierPath bezierPath];
+  CGFloat dividerX = NSMaxX(cellFrame) - 1.5;
+  [divider moveToPoint: NSMakePoint(dividerX, NSMinY(cellFrame) + 3)];
+  [divider lineToPoint: NSMakePoint(dividerX, NSMaxY(cellFrame) - 3)];
+  [divider setLineWidth: 1];
+  [[NSColor colorWithCalibratedWhite: 0.68 alpha: 1] setStroke];
+  [divider stroke];
+  NSBezierPath *highlight = [NSBezierPath bezierPath];
+  [highlight moveToPoint: NSMakePoint(dividerX + 1, NSMinY(cellFrame) + 3)];
+  [highlight lineToPoint: NSMakePoint(dividerX + 1, NSMaxY(cellFrame) - 3)];
+  [highlight setLineWidth: 1];
+  [[NSColor colorWithCalibratedWhite: 1.0 alpha: 0.8] setStroke];
+  [highlight stroke];
 }
 
 /* GNUstep's default row drawing calls the delegate's willDisplayCell before
