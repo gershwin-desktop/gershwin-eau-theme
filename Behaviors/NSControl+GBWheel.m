@@ -5,19 +5,23 @@
  */
 
 /* The mouse wheel operates the control under the pointer, as in synth plug-in
-   UIs: sliders move, pop-up buttons step through their items, steppers count.
-   Without this the wheel falls through to the enclosing scroll view and the
-   control is skipped over.  Behavior, not looks, so it lives here and stays
-   on under every theme. */
+   UIs: sliders move, pop-up buttons step through their items, steppers count, segmented controls move their selection,
+   and a value field drives the slider or stepper bound to the same value.  Without this
+   the wheel falls through to the enclosing scroll view and the control is
+   skipped over.  Behavior, not looks, so it lives here and stays on under
+   every theme. */
 
 #import <AppKit/AppKit.h>
 #import <objc/runtime.h>
+#import "GBWheelLink.h"
 
 typedef void (*GBScrollWheelIMP)(id, SEL, NSEvent *);
 
 static GBScrollWheelIMP sliderOriginal;
 static GBScrollWheelIMP popUpOriginal;
 static GBScrollWheelIMP stepperOriginal;
+static GBScrollWheelIMP segmentedOriginal;
+static GBScrollWheelIMP fieldOriginal;
 
 /* Wheel up is +1, wheel down is -1, so up always means "more" for values
    and "previous" for lists. */
@@ -38,96 +42,47 @@ GBWheelDirection(NSEvent *event)
 }
 
 static void
+GBControlScrollWheel(id self, SEL _cmd, NSEvent *event, GBScrollWheelIMP original)
+{
+  if (!GBWheelStepControl(self, GBWheelDirection(event)))
+    {
+      original(self, _cmd, event);
+    }
+}
+
+static void
 GBSliderScrollWheel(id self, SEL _cmd, NSEvent *event)
 {
-  NSSlider *slider = self;
-  NSInteger direction = GBWheelDirection(event);
-
-  if (direction == 0 || ![slider isEnabled])
-    {
-      sliderOriginal(self, _cmd, event);
-      return;
-    }
-
-  double minimum = [slider minValue];
-  double maximum = [slider maxValue];
-  double step = (maximum - minimum) / 100.0;
-
-  if ([slider numberOfTickMarks] > 1 && [slider allowsTickMarkValuesOnly])
-    {
-      step = (maximum - minimum) / ([slider numberOfTickMarks] - 1);
-    }
-
-  double value = [slider doubleValue] + direction * step;
-  double low = MIN(minimum, maximum);
-  double high = MAX(minimum, maximum);
-
-  value = MAX(low, MIN(high, value));
-  if (value == [slider doubleValue])
-    {
-      return;
-    }
-  [slider setDoubleValue: value];
-  [slider sendAction: [slider action] to: [slider target]];
+  GBControlScrollWheel(self, _cmd, event, sliderOriginal);
 }
 
 static void
 GBPopUpScrollWheel(id self, SEL _cmd, NSEvent *event)
 {
-  NSPopUpButton *popUp = self;
-  NSInteger direction = GBWheelDirection(event);
-
-  if (direction == 0 || ![popUp isEnabled] || [popUp pullsDown])
-    {
-      popUpOriginal(self, _cmd, event);
-      return;
-    }
-
-  NSInteger count = [popUp numberOfItems];
-  NSInteger index = [popUp indexOfSelectedItem] - direction;
-
-  while (index >= 0 && index < count)
-    {
-      id <NSMenuItem> item = [popUp itemAtIndex: index];
-
-      if (![item isSeparatorItem] && [item isEnabled])
-        {
-          [popUp selectItemAtIndex: index];
-          [popUp sendAction: [popUp action] to: [popUp target]];
-          return;
-        }
-      index -= direction;
-    }
+  GBControlScrollWheel(self, _cmd, event, popUpOriginal);
 }
 
 static void
 GBStepperScrollWheel(id self, SEL _cmd, NSEvent *event)
 {
-  NSStepper *stepper = self;
-  NSInteger direction = GBWheelDirection(event);
+  GBControlScrollWheel(self, _cmd, event, stepperOriginal);
+}
 
-  if (direction == 0 || ![stepper isEnabled])
-    {
-      stepperOriginal(self, _cmd, event);
-      return;
-    }
+static void
+GBSegmentedScrollWheel(id self, SEL _cmd, NSEvent *event)
+{
+  GBControlScrollWheel(self, _cmd, event, segmentedOriginal);
+}
 
-  double value = [stepper doubleValue] + direction * [stepper increment];
+static void
+GBFieldScrollWheel(id self, SEL _cmd, NSEvent *event)
+{
+  NSControl *partner = GBWheelPartnerForField(self);
 
-  if (value > [stepper maxValue])
+  if (partner == nil || !GBWheelStepControl(partner, GBWheelDirection(event)))
     {
-      value = [stepper valueWraps] ? [stepper minValue] : [stepper maxValue];
+      fieldOriginal(self, _cmd, event);
     }
-  else if (value < [stepper minValue])
-    {
-      value = [stepper valueWraps] ? [stepper maxValue] : [stepper minValue];
-    }
-  if (value == [stepper doubleValue])
-    {
-      return;
-    }
-  [stepper setDoubleValue: value];
-  [stepper sendAction: [stepper action] to: [stepper target]];
 }
 
 /* The classes inherit scrollWheel: from NSView, so the original taken here
@@ -153,6 +108,8 @@ GBInstallScrollWheel(Class cls, GBScrollWheelIMP replacement)
   sliderOriginal = GBInstallScrollWheel([NSSlider class], GBSliderScrollWheel);
   popUpOriginal = GBInstallScrollWheel([NSPopUpButton class], GBPopUpScrollWheel);
   stepperOriginal = GBInstallScrollWheel([NSStepper class], GBStepperScrollWheel);
+  segmentedOriginal = GBInstallScrollWheel([NSSegmentedControl class], GBSegmentedScrollWheel);
+  fieldOriginal = GBInstallScrollWheel([NSTextField class], GBFieldScrollWheel);
 }
 
 @end

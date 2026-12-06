@@ -39,3 +39,8 @@ ADDITIONAL_OBJCFLAGS += -Wno-deprecated
 t_GBMenuFirstResponder_OBJC_FILES += ../GBMenuClient.m ../GBMenuRelaunchManager.m ../GBMenuIndexPath.m
 t_GBMenuFirstResponder_TOOL_LIBS += -lgnustep-gui -lgnustep-base -ldispatch
 ../GBMenuClient.m_FILE_FLAGS += -fobjc-arc
+
+# The wheel helpers, built with ARC like the bundle.
+t_GBWheelLink_OBJC_FILES += ../GBWheelLink.m
+t_GBWheelLink_TOOL_LIBS += -lgnustep-gui -lgnustep-base
+../GBWheelLink.m_FILE_FLAGS += -fobjc-arc
