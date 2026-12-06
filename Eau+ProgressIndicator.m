@@ -353,7 +353,13 @@ static const CGFloat EAU_SPINNER_DARK   = 0.80; /* 80% gray, darkest */
     angle = 0;
   [progressbarGradient drawInBezierPath: fullrectangePath angle: angle];
 
-
+  /* A bright sheen on the lit side of the fill, drawn along the same axis as
+     the gradient so it sits on the same edge whatever the orientation. */
+  NSGradient *sheen = [[NSGradient alloc] initWithColorsAndLocations:
+    [NSColor colorWithCalibratedWhite: 1.0 alpha: 0.55], 0.0,
+    [NSColor colorWithCalibratedWhite: 1.0 alpha: 0.0], 0.4,
+    nil];
+  [sheen drawInBezierPath: fullrectangePath angle: angle];
 }
 
 @end
