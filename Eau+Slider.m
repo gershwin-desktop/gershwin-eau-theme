@@ -8,6 +8,11 @@
 
 @interface Eau (EauSliderPrivate)
 - (NSColor *) fadedForDisabled: (NSColor *)color;
+- (void) _eau_drawTickMarksInCell: (NSSliderCell *)cell
+                       horizontal: (BOOL)horizontal
+                          flipped: (BOOL)flipped
+                       trackFrame: (NSRect)track
+                        cellFrame: (NSRect)cellFrame;
 @end
 
 @implementation Eau (EauSlider)
@@ -16,6 +21,61 @@
 				inCell: (NSCell *)cell
 			  isHorizontal: (BOOL)horizontal
 {
+}
+
+/* libs-gui lays the tick marks out but never draws them.  They sit on the side
+   the knob points to, a short gap from the groove. */
+- (void) _eau_drawTickMarksInCell: (NSSliderCell *)cell
+                       horizontal: (BOOL)horizontal
+                          flipped: (BOOL)flipped
+                       trackFrame: (NSRect)track
+                        cellFrame: (NSRect)cellFrame
+{
+  NSInteger count = [cell numberOfTickMarks];
+
+  if (count < 1)
+    {
+      return;
+    }
+
+  BOOL towardMax = ([cell tickMarkPosition] == NSTickMarkAbove);
+  /* +1 is the way "up" or "right" runs in view coordinates. */
+  CGFloat upSign = flipped ? -1 : 1;
+  NSBezierPath *marks = [NSBezierPath bezierPath];
+  CGFloat gap = 3.5;
+  CGFloat length = 4;
+  /* The knob's center travels over the cell minus the knob itself, so the
+     marks are spread over that range to line up with it. */
+  CGFloat thickness = [cell knobThickness];
+
+  for (NSInteger i = 0; i < count; i++)
+    {
+      CGFloat fraction = (count > 1) ? (CGFloat)i / (count - 1) : 0.5;
+
+      if (horizontal)
+        {
+          CGFloat x = floor(NSMinX(cellFrame) + thickness / 2
+                            + (NSWidth(cellFrame) - thickness) * fraction) + 0.5;
+          CGFloat direction = towardMax ? upSign : -upSign;
+          CGFloat y = NSMidY(track) + direction * (NSHeight(track) / 2 + gap);
+
+          [marks moveToPoint: NSMakePoint(x, y)];
+          [marks lineToPoint: NSMakePoint(x, y + direction * length)];
+        }
+      else
+        {
+          CGFloat y = floor(NSMinY(cellFrame) + thickness / 2
+                            + (NSHeight(cellFrame) - thickness) * fraction) + 0.5;
+          CGFloat direction = towardMax ? -1 : 1;
+          CGFloat x = NSMidX(track) + direction * (NSWidth(track) / 2 + gap);
+
+          [marks moveToPoint: NSMakePoint(x, y)];
+          [marks lineToPoint: NSMakePoint(x + direction * length, y)];
+        }
+    }
+  [[NSColor colorWithCalibratedWhite: [cell isEnabled] ? 0.35 : 0.65 alpha: 1] setStroke];
+  [marks setLineWidth: 1];
+  [marks stroke];
 }
 
 - (void) drawBarInside: (NSRect)rect
@@ -76,6 +136,12 @@
       //// fill Drawing
       NSBezierPath* fillPath = [NSBezierPath bezierPathWithRoundedRect:r2  xRadius: 3 yRadius: 3];
       [fillGradient drawInBezierPath: fillPath angle: a];
+
+      [self _eau_drawTickMarksInCell: (NSSliderCell *)cell
+                          horizontal: horizontal
+                             flipped: flipped
+                          trackFrame: r
+                           cellFrame: rect];
     }
 }
 
