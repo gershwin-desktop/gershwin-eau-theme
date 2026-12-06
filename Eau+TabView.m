@@ -19,6 +19,42 @@
 
 @implementation Eau(EauTabView)
 
+/* The pane is a light gray a little above the window's, which the selected
+   tab shares (its images are painted in the same gray), so tab and pane read
+   as one piece.  White is left to the content inside the pane. */
+- (void) drawTabViewBezelRect: (NSRect)aRect
+                  tabViewType: (NSTabViewType)type
+                       inView: (NSView *)view
+{
+  if (type != NSTopTabsBezelBorder && type != NSBottomTabsBezelBorder
+      && type != NSLeftTabsBezelBorder && type != NSRightTabsBezelBorder)
+    {
+      [super drawTabViewBezelRect: aRect tabViewType: type inView: view];
+      return;
+    }
+  if (type == NSTopTabsBezelBorder)
+    {
+      aRect.size.height += 1;
+      aRect.origin.y -= 1;
+    }
+  else if (type == NSBottomTabsBezelBorder)
+    {
+      aRect.size.height += 2;
+    }
+
+  NSBezierPath *pane = [NSBezierPath bezierPathWithRoundedRect: NSInsetRect(aRect, 0.5, 0.5)
+                                                       xRadius: 4
+                                                       yRadius: 4];
+  NSGradient *fill = [[NSGradient alloc] initWithStartingColor:
+                          [NSColor colorWithCalibratedWhite: 246.0 / 255.0 alpha: 1]
+                                                   endingColor:
+                          [NSColor colorWithCalibratedWhite: 240.0 / 255.0 alpha: 1]];
+  [fill drawInBezierPath: pane angle: [view isFlipped] ? 90 : -90];
+  [[Eau controlStrokeColor] setStroke];
+  [pane setLineWidth: 1];
+  [pane stroke];
+}
+
 - (void) drawTabViewRect: (NSRect)rect
                   inView: (NSView *)view
                withItems: (NSArray *)items
@@ -28,6 +64,7 @@
   const NSUInteger howMany = [items count];
   NSUInteger i;
   int previousState = 0;
+  CGFloat gapStart = 0, gapEnd = 0;
   const NSTabViewType type = [(NSTabView *)view tabViewType];
   const NSRect bounds = [view bounds];
   NSRect aRect = [self tabViewBackgroundRectForBounds: bounds tabViewType: type];
@@ -200,6 +237,38 @@
               [anItem drawLabel: truncate inRect: r];
             }
 
+          /* The selected tab belongs to the pane it opens: leave out the
+             border line of the pane where the tab meets it. */
+          if (itemState == NSSelectedTab && type == NSTopTabsBezelBorder)
+            {
+              /* The tab images carry the pane's border up the tab's sides and
+                 flare it out along the baseline over the first few pixels of
+                 each junction; the border resumes where that flare ends. */
+              const CGFloat flare = 4;
+              if (i == 0)
+                {
+                  gapStart = r.origin.x - [[self imageForTabPart: GSTabSelectedLeft type: type] size].width;
+                }
+              else
+                {
+                  gapStart = r.origin.x
+                             - [[self imageForTabPart: GSTabUnSelectedToSelectedJunction type: type] size].width
+                             + flare;
+                }
+              if (i == howMany - 1)
+                {
+                  gapEnd = r.origin.x + s.width
+                           + [[self imageForTabPart: GSTabSelectedRight type: type] size].width;
+                }
+              else
+                {
+                  NSImage *junction = [self imageForTabPart: GSTabSelectedToUnSelectedJunction type: type];
+                  gapEnd = r.origin.x + s.width + [junction size].width - flare;
+                }
+              [[NSColor colorWithCalibratedWhite: 246.0 / 255.0 alpha: 1] set];
+              NSRectFill(NSMakeRect(gapStart, NSMinY(aRect) - 1, gapEnd - gapStart, 2));
+            }
+
           iP.x += s.width;
           previousState = itemState;
 
@@ -251,6 +320,18 @@
                   [self drawTabFillInRect: r forPart: GSTabBackgroundFill type: type];
                 }
             }
+        }
+
+      /* The shading under the tabs darkens the pane's top border; put it back
+         to the border's own color everywhere except where the selected tab
+         opens into the pane. */
+      if (type == NSTopTabsBezelBorder && gapEnd > gapStart)
+        {
+          [[Eau controlStrokeColor] set];
+          NSRectFill(NSMakeRect(NSMinX(aRect) + 4, NSMinY(aRect) - 1,
+                                gapStart - NSMinX(aRect) - 4, 1));
+          NSRectFill(NSMakeRect(gapEnd, NSMinY(aRect) - 1,
+                                NSMaxX(aRect) - 4 - gapEnd, 1));
         }
     }
   // For other tab types (left/right tabs), use default behavior
