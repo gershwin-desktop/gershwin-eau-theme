@@ -46,19 +46,22 @@ static BOOL eauKeyboardFocusVisible = NO;
       _ringPath = nil;
       return;
     }
-  NSColor *src = [NSColor selectedControlColor];
-  NSColor *rgb = [src colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
-  CGFloat r = (rgb != nil) ? [rgb redComponent] : 0.28;
-  CGFloat g = (rgb != nil) ? [rgb greenComponent] : 0.58;
-  CGFloat b = (rgb != nil) ? [rgb blueComponent] : 0.90;
-  [[NSColor colorWithCalibratedRed: r green: g blue: b alpha: 1.0] setStroke];
-  /* The path is traced 2px outside the widget (GNUstep only composites this
-   * overlay's stroke when it stays in the margin, off the opaque face).  A 4px
-   * stroke then spans [outline, outline+4]: its inner edge sits exactly on the
-   * widget outline (flush, no gap) while its outer edge lands on top of
-   * neighbours. */
-  [_ringPath setLineWidth: 4];
-  [_ringPath stroke];
+  /* A bright blue glow: solid next to the control and fading out to the
+   * outside.  The path is traced 2px outside the widget (GNUstep only
+   * composites this overlay's stroke when it stays in the margin, off the
+   * opaque face).  Strokes of decreasing width are laid over each other, widest
+   * and faintest first: a stroke of width w spans [2 - w/2, 2 + w/2] outward
+   * from the widget outline, so the 4px stroke has its inner edge exactly on
+   * the outline (flush, no gap) while the wider, fainter ones carry the glow
+   * on to the neighbours. */
+  static const CGFloat widths[] = { 10.0, 9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 3.0 };
+  static const CGFloat alphas[] = { 0.02, 0.035, 0.05, 0.065, 0.09, 0.13, 0.20, 0.34 };
+  for (size_t i = 0; i < sizeof(widths) / sizeof(widths[0]); i++)
+    {
+      [[NSColor colorWithCalibratedRed: 0.45 green: 0.75 blue: 1.0 alpha: alphas[i]] setStroke];
+      [_ringPath setLineWidth: widths[i]];
+      [_ringPath stroke];
+    }
 }
 @end
 
@@ -77,7 +80,59 @@ static void eauHideFocusRing(NSWindow *win)
     {
       NSRect old = [[ov ringPath] bounds];
       [ov setRingPath: nil];
-      [ov setNeedsDisplayInRect: NSInsetRect(old, -6, -6)];
+      [ov setNeedsDisplayInRect: NSInsetRect(old, -10, -10)];
+    }
+}
+
+/* Focus can leave a ringed control for one that draws no ring (a text field),
+   and nothing then tells the overlay: the old ring stayed on screen, half
+   repainted by whatever redrew inside its control.  Moving the first
+   responder clears a ring that no longer belongs to it. */
+@interface NSWindow (EauFocusRingFollowsResponder)
+- (BOOL) EAU_makeFirstResponder: (NSResponder *)responder;
+@end
+
+@implementation NSWindow (EauFocusRingFollowsResponder)
+
++ (void) load
+{
+  Method orig = class_getInstanceMethod(self, @selector(makeFirstResponder:));
+  Method swiz = class_getInstanceMethod(self, @selector(EAU_makeFirstResponder:));
+
+  if (orig != NULL && swiz != NULL)
+    {
+      method_exchangeImplementations(orig, swiz);
+    }
+}
+
+- (BOOL) EAU_makeFirstResponder: (NSResponder *)responder
+{
+  BOOL accepted = [self EAU_makeFirstResponder: responder];
+
+  if (accepted && EauThemeIsActive())
+    {
+      EauFocusOverlay *ov = objc_getAssociatedObject(self, EauFocusOverlayKey);
+
+      if (ov != nil && [ov ringPath] != nil && [ov focusedView] != (NSView *)responder)
+        {
+          eauHideFocusRing(self);
+        }
+    }
+  return accepted;
+}
+
+@end
+
+/* The ring is drawn over everything, shadows included: bring its overlay back
+   to the top whenever another overlay has been attached over it. */
+void EauRaiseFocusOverlayInWindow(NSWindow *win)
+{
+  EauFocusOverlay *ov = objc_getAssociatedObject(win, EauFocusOverlayKey);
+  NSView *cv = [win contentView];
+
+  if (ov != nil && cv != nil && [ov superview] == cv && [[cv subviews] lastObject] != ov)
+    {
+      [cv addSubview: ov positioned: NSWindowAbove relativeTo: nil];
     }
 }
 
@@ -240,7 +295,7 @@ static EauFocusOverlay *eauOverlayForWindow(NSWindow *win)
   /* Expand by the stroke width (4) plus the 2px margin so the outline is fully
    * covered, then dirty both old and new ring rects to clear the previous trace. */
   NSRect dirty = NSUnionRect(oldBounds, newBounds);
-  dirty = NSInsetRect(dirty, -6, -6);
+  dirty = NSInsetRect(dirty, -10, -10);
   [ov setNeedsDisplayInRect: dirty];
 }
 

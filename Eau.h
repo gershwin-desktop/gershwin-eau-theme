@@ -62,6 +62,7 @@ void EauRecordOriginalOverriddenMethods(void);
 
 /* Take Eau's focus-ring overlay out of a window (Eau+FocusFrame.m). */
 void EauRemoveFocusOverlayFromWindow(NSWindow *win);
+void EauRaiseFocusOverlayInWindow(NSWindow *win);
 
 /* Drawing helpers — declared in Eau+Drawings.h category interface,
    implemented in Eau+Drawings.m and Eau+Button.m */
