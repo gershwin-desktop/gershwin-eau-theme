@@ -109,9 +109,10 @@
   NSRect frame = NSMakeRect(cellFrame.origin.x + cellFrame.size.width/2 - 6, cellFrame.origin.y + cellFrame.size.height/2 - 11, 13, 22);
 
   CGFloat radius = 5;
-  NSGradient * fillgradient = [self _buttonGradientWithColor:[NSColor controlBackgroundColor]];
+  /* The same glass as a push button, so a stepper next to one matches it. */
+  NSColor *glassBase = [EauSafeCalibratedRGB([NSColor controlBackgroundColor]) shadowWithLevel: 0.1];
   NSBezierPath* roundedRectanglePath = [NSBezierPath bezierPathWithRoundedRect:frame  xRadius: radius yRadius: radius];
-  [fillgradient drawInBezierPath:roundedRectanglePath angle:90];
+  [[self _bezelGradientWithColor: glassBase] drawInBezierPath: roundedRectanglePath angle: -90];
 
   if (highlightUp)
     [self drawStepperHighlightUpButton: upRect];
@@ -123,6 +124,16 @@
     [self drawStepperDownButton: downRect];
 
   NSColor* strokeColor = [Eau controlStrokeColor];
+
+  /* A hairline between the two halves, so they read as two buttons. */
+  NSBezierPath *divider = [NSBezierPath bezierPath];
+  CGFloat dividerY = floor(NSMidY(frame)) + 0.5;
+  [divider moveToPoint: NSMakePoint(NSMinX(frame) + 1, dividerY)];
+  [divider lineToPoint: NSMakePoint(NSMaxX(frame) - 1, dividerY)];
+  [divider setLineWidth: 1];
+  [[strokeColor colorWithAlphaComponent: 0.6] setStroke];
+  [divider stroke];
+
   [strokeColor setStroke];
   [roundedRectanglePath setLineWidth: 1];
   [roundedRectanglePath stroke];
