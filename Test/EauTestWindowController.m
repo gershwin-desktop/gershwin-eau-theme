@@ -240,9 +240,17 @@ static id makeInputField(Class fieldClass, CGFloat width)
   [segments setSelectedSegment: 0];
   [form addRowWithLabel: @"Segmented:" controls: @[ segments ]];
 
+  NSButton *openDisclosure = makeBezelButton(NSDisclosureBezelStyle, 13);
+  [openDisclosure setState: NSOnState];
   [form addRowWithLabel: @"Disclosure, Help:" controls: @[
-    makeBezelButton(NSDisclosureBezelStyle, 13),
+    makeBezelButton(NSDisclosureBezelStyle, 13), openDisclosure,
     makeBezelButton(NSHelpButtonBezelStyle, 21) ]];
+
+  NSButton *offDisclosure = makeBezelButton(NSDisclosureBezelStyle, 13);
+  NSButton *offHelp = makeBezelButton(NSHelpButtonBezelStyle, 21);
+  [offDisclosure setEnabled: NO];
+  [offHelp setEnabled: NO];
+  [form addRowWithLabel: @"Disabled Glyphs:" controls: @[ offDisclosure, offHelp ]];
 }
 
 - (void)buildValuesPane:(EauTestFormBuilder *)form

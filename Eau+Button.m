@@ -2,6 +2,7 @@
 #import "Eau+Button.h"
 #import "AppearanceMetrics.h"
 #import "EauButtonHover.h"
+#import "NSMenuItemCell+Eau.h"
 
 
 NSString * const kEauIsDefaultButton = @"kEauIsDefaultButton";
@@ -483,10 +484,11 @@ NSString * const kEauIsDefaultButton = @"kEauIsDefaultButton";
       case NSHelpButtonBezelStyle:
         [self drawCircularBezel: frame withColor: color];
         {
-          /* The glyph fills about half the button, not all of it. */
-          NSFont *questionFont = [NSFont boldSystemFontOfSize: floor(MIN(NSWidth(frame), NSHeight(frame)) * 0.52)];
-          NSDictionary *attributes = [NSDictionary dictionaryWithObject: questionFont
-                      forKey: NSFontAttributeName];
+          NSFont *questionFont = [NSFont controlContentFontOfSize: 0];
+          NSDictionary *attributes = [NSDictionary dictionaryWithObjectsAndKeys:
+            questionFont, NSFontAttributeName,
+            ([cell isEnabled] ? [NSColor controlTextColor] : EauDisabledMenuTextColor()),
+            NSForegroundColorAttributeName, nil];
           NSAttributedString *questionMark = [[NSAttributedString alloc]
                   initWithString: _(@"?")
                 attributes: attributes];
@@ -503,6 +505,7 @@ NSString * const kEauIsDefaultButton = @"kEauIsDefaultButton";
         [self _eau_drawDisclosureArrow: frame
                                   open: ([cell state] == NSOnState)
                                rounded: NO
+                               enabled: [cell isEnabled]
                                flipped: [view isFlipped]];
         break;
       case NSRoundedDisclosureBezelStyle:
@@ -510,6 +513,7 @@ NSString * const kEauIsDefaultButton = @"kEauIsDefaultButton";
         [self _eau_drawDisclosureArrow: frame
                                   open: ([cell state] == NSOnState)
                                rounded: YES
+                               enabled: [cell isEnabled]
                                flipped: [view isFlipped]];
         break;
       case NSRecessedBezelStyle:
@@ -527,6 +531,7 @@ NSString * const kEauIsDefaultButton = @"kEauIsDefaultButton";
 - (void) _eau_drawDisclosureArrow: (NSRect)frame
                              open: (BOOL)open
                           rounded: (BOOL)rounded
+                          enabled: (BOOL)enabled
                           flipped: (BOOL)flipped
 {
   CGFloat side = floor(MIN(NSWidth(frame), NSHeight(frame)) * (rounded ? 0.4 : 0.7));
@@ -545,26 +550,28 @@ NSString * const kEauIsDefaultButton = @"kEauIsDefaultButton";
       [path lineToPoint: NSMakePoint(midX, midY + rise)];
       [path lineToPoint: NSMakePoint(midX + half, midY - rise)];
       [path setLineWidth: 1.5];
-      [[NSColor controlTextColor] set];
+      [(enabled ? [NSColor controlTextColor] : EauDisabledMenuTextColor()) set];
       [path stroke];
       return;
     }
+  /* The open triangle is the closed one turned a quarter, so both have the
+     same size. */
+  CGFloat depth = side * 0.7 / 2.0;
+
   if (open)
     {
-      [path moveToPoint: NSMakePoint(midX - half, midY + up * half / 2.0)];
-      [path lineToPoint: NSMakePoint(midX + half, midY + up * half / 2.0)];
-      [path lineToPoint: NSMakePoint(midX, midY - up * half / 2.0)];
+      [path moveToPoint: NSMakePoint(midX - half, midY + up * depth)];
+      [path lineToPoint: NSMakePoint(midX + half, midY + up * depth)];
+      [path lineToPoint: NSMakePoint(midX, midY - up * depth)];
     }
   else
     {
-      CGFloat depth = side * 0.7 / 2.0;
-
       [path moveToPoint: NSMakePoint(midX - depth, midY - half)];
       [path lineToPoint: NSMakePoint(midX - depth, midY + half)];
       [path lineToPoint: NSMakePoint(midX + depth, midY)];
     }
   [path closePath];
-  [[NSColor controlTextColor] set];
+  [(enabled ? [NSColor controlTextColor] : EauDisabledMenuTextColor()) set];
   [path fill];
 }
 
