@@ -483,7 +483,9 @@ NSString * const kEauIsDefaultButton = @"kEauIsDefaultButton";
       case NSHelpButtonBezelStyle:
         [self drawCircularBezel: frame withColor: color];
         {
-          NSDictionary *attributes = [NSDictionary dictionaryWithObject: [NSFont controlContentFontOfSize: 0]
+          /* The glyph fills about half the button, not all of it. */
+          NSFont *questionFont = [NSFont boldSystemFontOfSize: floor(MIN(NSWidth(frame), NSHeight(frame)) * 0.52)];
+          NSDictionary *attributes = [NSDictionary dictionaryWithObject: questionFont
                       forKey: NSFontAttributeName];
           NSAttributedString *questionMark = [[NSAttributedString alloc]
                   initWithString: _(@"?")
@@ -527,7 +529,7 @@ NSString * const kEauIsDefaultButton = @"kEauIsDefaultButton";
                           rounded: (BOOL)rounded
                           flipped: (BOOL)flipped
 {
-  CGFloat side = floor(MIN(NSWidth(frame), NSHeight(frame)) * 0.4);
+  CGFloat side = floor(MIN(NSWidth(frame), NSHeight(frame)) * (rounded ? 0.4 : 0.7));
   CGFloat midX = NSMidX(frame);
   CGFloat midY = NSMidY(frame);
   CGFloat half = side / 2.0;
@@ -555,9 +557,11 @@ NSString * const kEauIsDefaultButton = @"kEauIsDefaultButton";
     }
   else
     {
-      [path moveToPoint: NSMakePoint(midX - half / 2.0, midY - half)];
-      [path lineToPoint: NSMakePoint(midX - half / 2.0, midY + half)];
-      [path lineToPoint: NSMakePoint(midX + half / 2.0, midY)];
+      CGFloat depth = side * 0.7 / 2.0;
+
+      [path moveToPoint: NSMakePoint(midX - depth, midY - half)];
+      [path lineToPoint: NSMakePoint(midX - depth, midY + half)];
+      [path lineToPoint: NSMakePoint(midX + depth, midY)];
     }
   [path closePath];
   [[NSColor controlTextColor] set];
