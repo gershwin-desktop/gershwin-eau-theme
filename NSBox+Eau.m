@@ -21,6 +21,50 @@
   [xself EAUdrawRect:rect];
 }
 
+/* A group box is a rounded panel a shade darker than the window with a soft
+   outline.  A title that sits on the edge leaves a gap in that outline. */
+- (void) drawBoxInClipRect: (NSRect)clipRect
+                   boxType: (NSBoxType)boxType
+                borderType: (NSBorderType)borderType
+                    inView: (NSBox *)box
+{
+  if ((boxType != NSBoxPrimary && boxType != NSBoxSecondary)
+      || borderType == NSNoBorder)
+    {
+      [super drawBoxInClipRect: clipRect boxType: boxType borderType: borderType inView: box];
+      return;
+    }
+
+  NSRect borderRect = [box borderRect];
+  NSBezierPath *panel = [NSBezierPath bezierPathWithRoundedRect: NSInsetRect(borderRect, 0.5, 0.5)
+                                                        xRadius: 4
+                                                        yRadius: 4];
+  BOOL titleOnEdge = ([box titlePosition] == NSAtTop || [box titlePosition] == NSAtBottom);
+
+  [[NSColor colorWithCalibratedWhite: 0.0 alpha: 0.045] setFill];
+  [panel fill];
+
+  /* Only the outline gives way to the title; the fill runs behind it. */
+  [NSGraphicsContext saveGraphicsState];
+  if (titleOnEdge)
+    {
+      NSRect titleRect = [box titleRect];
+      NSBezierPath *outside = [NSBezierPath bezierPathWithRect: borderRect];
+      [outside appendBezierPathWithRect: titleRect];
+      [outside setWindingRule: NSEvenOddWindingRule];
+      [outside addClip];
+    }
+  [[NSColor colorWithCalibratedWhite: 0.0 alpha: 0.28] setStroke];
+  [panel setLineWidth: 1];
+  [panel stroke];
+  [NSGraphicsContext restoreGraphicsState];
+
+  if ([box titlePosition] != NSNoTitle)
+    {
+      [[box titleCell] drawWithFrame: [box titleRect] inView: box];
+    }
+}
+
 - (NSRect) _overrideNSBoxMethod_calcSizesAllowingNegative: (BOOL)aFlag {
   NSDebugLog(@"_overrideNSBoxMethod_calcSizesAllowingNegative:");
   NSBox* xself = (NSBox*)self;
