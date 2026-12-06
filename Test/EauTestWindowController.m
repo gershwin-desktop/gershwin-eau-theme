@@ -243,6 +243,19 @@ static id makeInputField(Class fieldClass, CGFloat width)
   [slider setDoubleValue: 40];
   [form addRowWithLabel: @"Slider:" controls: @[ slider ]];
 
+  NSSlider *ticked = [[NSSlider alloc] initWithFrame: NSMakeRect(0, 0, EauTestFieldWidth, 28)];
+  [ticked setMinValue: 0];
+  [ticked setMaxValue: 10];
+  [ticked setDoubleValue: 4];
+  [ticked setNumberOfTickMarks: 11];
+  [form addRowWithLabel: @"Tick Marks:" controls: @[ ticked ]];
+
+  NSSlider *vertical = [[NSSlider alloc] initWithFrame: NSMakeRect(0, 0, 21, 64)];
+  [vertical setMinValue: 0];
+  [vertical setMaxValue: 100];
+  [vertical setDoubleValue: 40];
+  [form addRowWithLabel: @"Vertical:" controls: @[ vertical ]];
+
   NSTextField *stepperValue = makeInputField([NSTextField class], 60);
   [stepperValue setIntegerValue: 5];
   NSStepper *stepper = [[NSStepper alloc] initWithFrame: NSMakeRect(0, 0, 15, 22)];
