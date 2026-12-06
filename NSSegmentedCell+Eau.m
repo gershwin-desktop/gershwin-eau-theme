@@ -1,4 +1,5 @@
 #include "Eau.h"
+#import <objc/runtime.h>
 
 // @interface NSSegmentedCell(EauTheme)
 @interface Eau(NSSegmentedCell)
@@ -131,4 +132,57 @@ static void EauDimDisabledSegments(NSSegmentedCell *xself, NSRect cellFrame,
   [xself _drawBorderAndBackgroundWithFrame: cellFrame inView: controlView];
   [xself _drawFocusRingWithFrame: cellFrame inView: controlView];
 }
+@end
+
+/* TODO: Upstream to GNUstep - NSSegmentedCell -drawSegment:inFrame:withView:
+   shifts the label frame by half the free space and the cell then centers the
+   label again (alignment is center), so labels sit right of the middle.  It
+   should pass the full segment frame to -_drawText:inFrame:. */
+@interface NSSegmentedCell (EauLabelCentering)
+- (void) EAU_drawText: (NSString *)string inFrame: (NSRect)frame;
+@end
+
+@implementation NSSegmentedCell (EauLabelCentering)
+
++ (void) load
+{
+  Class cls = [NSSegmentedCell class];
+  SEL origSel = @selector(_drawText:inFrame:);
+  SEL swizSel = @selector(EAU_drawText:inFrame:);
+  Method orig = class_getInstanceMethod(cls, origSel);
+  Method swiz = class_getInstanceMethod(cls, swizSel);
+
+  if (orig == NULL || swiz == NULL)
+    {
+      return;
+    }
+  /* _drawText:inFrame: is inherited from NSCell; add-then-replace so the
+     swap does not hit every cell in the application. */
+  if (class_addMethod(cls, origSel, method_getImplementation(swiz),
+                      method_getTypeEncoding(swiz)))
+    {
+      class_replaceMethod(cls, swizSel, method_getImplementation(orig),
+                          method_getTypeEncoding(orig));
+    }
+  else
+    {
+      method_exchangeImplementations(orig, swiz);
+    }
+}
+
+- (void) EAU_drawText: (NSString *)string inFrame: (NSRect)frame
+{
+  if (EauThemeIsActive() && [self alignment] == NSCenterTextAlignment)
+    {
+      /* The caller passed x + off and w - off with off = (W - textWidth) / 2,
+         which solves to off = w - textWidth; undo it to get the segment frame. */
+      CGFloat textWidth = [string sizeWithAttributes: [self _nonAutoreleasedTypingAttributes]].width;
+      CGFloat off = frame.size.width - textWidth;
+
+      frame.origin.x -= off;
+      frame.size.width += off;
+    }
+  [self EAU_drawText: string inFrame: frame];
+}
+
 @end
