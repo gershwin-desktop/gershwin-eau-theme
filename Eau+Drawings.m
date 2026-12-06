@@ -23,8 +23,11 @@ NSRoundRectFill(NSRect r, float radius)
 {
   baseColor = EauSafeCalibratedRGB(baseColor);
 
-  NSColor* baseColorLight = [baseColor highlightWithLevel: 0.8];
-  NSColor* baseColorLight2 = [baseColor highlightWithLevel: 0.5];
+  /* A saturated color (the default button's blue) gets less white mixed into
+     its top so it stays blue instead of washing out. */
+  BOOL saturated = [baseColor saturationComponent] > 0.25;
+  NSColor* baseColorLight = [baseColor highlightWithLevel: saturated ? 0.65 : 0.8];
+  NSColor* baseColorLight2 = [baseColor highlightWithLevel: saturated ? 0.4 : 0.5];
   // TS: unusued
   // NSColor* baseColorShadow = [baseColor shadowWithLevel: 0.1];
 
