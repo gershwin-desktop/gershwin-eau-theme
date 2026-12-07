@@ -43,6 +43,7 @@
 #include <string.h>
 
 #import "GBSheet.h"
+#import "GBPopover.h"
 #import "GBTheme.h"
 #import "GBThemeHooks+WindowRole.h"
 #import "GBX11WindowRole.h"
@@ -245,6 +246,10 @@ static NSString *GBAttachedRoleOfWindow(NSWindow *window)
     {
       return GBWindowRoleSheet;
     }
+  if (GBIsPopoverWindow(window))
+    {
+      return GBWindowRolePopover;
+    }
   theme = GBThemeIfResponds(@selector(windowManagerRoleForWindow:));
   if (theme != nil)
     {
@@ -260,11 +265,9 @@ static NSString *GBAttachedRoleOfWindow(NSWindow *window)
 
 /* The WM cuts the outline (_WM_SHAPE_PATH) with a smooth edge and bends the
  * shadow along; the theme decides the shape. */
-static void GBSetShapePath(Display *dpy, Window xwin, NSWindow *window)
+static void GBWriteShapePath(Display *dpy, Window xwin, NSData *path)
 {
   static Atom pathAtom = None;
-  id theme = GBThemeIfResponds(@selector(windowManagerShapePathForWindow:));
-  NSData *path = [theme windowManagerShapePathForWindow: window];
   const int32_t *values = [path bytes];
   NSUInteger count = [path length] / sizeof(int32_t);
   long *items;
@@ -293,6 +296,27 @@ static void GBSetShapePath(Display *dpy, Window xwin, NSWindow *window)
   free(items);
 }
 
+static void GBSetShapePath(Display *dpy, Window xwin, NSWindow *window)
+{
+  id theme = GBThemeIfResponds(@selector(windowManagerShapePathForWindow:));
+  /* A popover's outline is the behavior's own: its arrow moves with the anchor. */
+  NSData *path = GBIsPopoverWindow(window) ? GBPopoverShapePathOfWindow(window)
+                                           : [theme windowManagerShapePathForWindow: window];
+  GBWriteShapePath(dpy, xwin, path);
+}
+
+void GBSetShapePathOfWindow(NSWindow *window, NSData *path)
+{
+  GSDisplayServer *server = GSServerForWindow(window);
+  Display *dpy = (Display *)[server serverDevice];
+  Window xwin = (Window)(uintptr_t)[server windowDevice: [window windowNumber]];
+
+  if (dpy != NULL && xwin != 0)
+    {
+      GBWriteShapePath(dpy, xwin, path);
+    }
+}
+
 static void GBMarkAttachedWindow(GSDisplayServer *server, int win)
 {
   NSWindow *window = GSWindowWithNumber(win);
@@ -309,7 +333,7 @@ static void GBMarkAttachedWindow(GSDisplayServer *server, int win)
   if (role != nil)
     {
       GBX11SetAttachedRole(dpy, xwin, role);
-      if (role == GBWindowRoleDrawer)
+      if (role == GBWindowRoleDrawer || role == GBWindowRolePopover)
         {
           GBSetShapePath(dpy, xwin, window);
         }

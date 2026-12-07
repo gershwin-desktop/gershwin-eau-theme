@@ -1,0 +1,91 @@
+/* GBPopoverGeometry.m - where an NSPopover goes and where its arrow points
+ *
+ * SPDX-License-Identifier: BSD-2-Clause OR GPL-3.0-or-later
+ */
+
+#import "GBPopoverGeometry.h"
+
+NSRectEdge GBPopoverOppositeEdge(NSRectEdge edge)
+{
+  switch (edge) {
+  case NSMinXEdge: return NSMaxXEdge;
+  case NSMaxXEdge: return NSMinXEdge;
+  case NSMinYEdge: return NSMaxYEdge;
+  default: return NSMinYEdge;
+  }
+}
+
+static BOOL GBPopoverVertical(NSRectEdge side)
+{
+  return side == NSMinYEdge || side == NSMaxYEdge;
+}
+
+NSRect GBPopoverBodyRect(NSSize frameSize, NSRectEdge side, NSSize arrow)
+{
+  NSRect body = NSMakeRect(0, 0, frameSize.width, frameSize.height);
+  NSRect strip;
+  /* The arrow strip is on the frame's edge that faces the anchor. */
+  NSDivideRect(body, &strip, &body, arrow.height, GBPopoverOppositeEdge(side));
+  return body;
+}
+
+/* Room between the anchor and the visible frame's edge on that side. */
+static CGFloat GBPopoverRoom(NSRect anchor, NSRect visible, NSRectEdge side)
+{
+  switch (side) {
+  case NSMinXEdge: return NSMinX(anchor) - NSMinX(visible) - GBPopoverScreenMargin;
+  case NSMaxXEdge: return NSMaxX(visible) - NSMaxX(anchor) - GBPopoverScreenMargin;
+  case NSMinYEdge: return NSMinY(anchor) - NSMinY(visible) - GBPopoverScreenMargin;
+  default: return NSMaxY(visible) - NSMaxY(anchor) - GBPopoverScreenMargin;
+  }
+}
+
+static CGFloat GBPopoverClamp(CGFloat v, CGFloat lo, CGFloat hi)
+{
+  /* A popover wider than the screen starts at the low end rather than off it. */
+  return v > hi ? MAX(hi, lo) : (v < lo ? lo : v);
+}
+
+GBPopoverPlacement GBPopoverPlace(NSRect anchor, NSSize body, NSRectEdge preferredSide,
+                                  NSRect visible, NSSize arrow, CGFloat radius)
+{
+  NSRectEdge opposite = GBPopoverOppositeEdge(preferredSide);
+  NSRectEdge across = GBPopoverVertical(preferredSide) ? NSMaxXEdge : NSMaxYEdge;
+  NSRectEdge order[4] = {preferredSide, opposite, across, GBPopoverOppositeEdge(across)};
+  NSRectEdge side = preferredSide;
+  int i;
+
+  for (i = 0; i < 4; i++) {
+    CGFloat depth = (GBPopoverVertical(order[i]) ? body.height : body.width) + arrow.height;
+    CGFloat length = GBPopoverVertical(order[i]) ? body.width : body.height;
+    CGFloat span = GBPopoverVertical(order[i]) ? NSWidth(visible) : NSHeight(visible);
+    if (GBPopoverRoom(anchor, visible, order[i]) >= depth
+        && span - 2 * GBPopoverScreenMargin >= length) {
+      side = order[i];
+      break;
+    }
+  }
+
+  GBPopoverPlacement p;
+  p.side = side;
+  if (GBPopoverVertical(side)) {
+    CGFloat w = body.width, h = body.height + arrow.height;
+    CGFloat x = GBPopoverClamp(NSMidX(anchor) - w / 2, NSMinX(visible) + GBPopoverScreenMargin,
+                               NSMaxX(visible) - GBPopoverScreenMargin - w);
+    CGFloat y = side == NSMaxYEdge ? NSMaxY(anchor) : NSMinY(anchor) - h;
+    p.frame = NSMakeRect(x, y, w, h);
+    p.arrowPosition = NSMidX(anchor) - x;
+  } else {
+    CGFloat w = body.width + arrow.height, h = body.height;
+    CGFloat y = GBPopoverClamp(NSMidY(anchor) - h / 2, NSMinY(visible) + GBPopoverScreenMargin,
+                               NSMaxY(visible) - GBPopoverScreenMargin - h);
+    CGFloat x = side == NSMaxXEdge ? NSMaxX(anchor) : NSMinX(anchor) - w;
+    p.frame = NSMakeRect(x, y, w, h);
+    p.arrowPosition = NSMidY(anchor) - y;
+  }
+  /* The arrow's base stays on the straight part of the edge, clear of the rounded corners. */
+  CGFloat length = GBPopoverVertical(side) ? NSWidth(p.frame) : NSHeight(p.frame);
+  p.arrowPosition = GBPopoverClamp(p.arrowPosition, radius + arrow.width / 2,
+                                   length - radius - arrow.width / 2);
+  return p;
+}

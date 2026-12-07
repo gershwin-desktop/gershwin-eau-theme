@@ -150,6 +150,14 @@ static const float METRICS_DRAWER_MARGIN = 6.0;
 static const float METRICS_DRAWER_CORNER_RADIUS = 5.0;
 static const float METRICS_DRAWER_SEAM_SHADOW = 6.0;
 #define METRICS_DRAWER_CORNER_RADIUS_PX (METRICS_DRAWER_CORNER_RADIUS * GSWScaleFactor())
+
+// Popovers (NSPopover): a rounded body with an arrow (callout) pointing at
+// the control they belong to.  The body is a little rounder than a drawer
+// and the content sits the drawer margin inside it.
+static const float METRICS_POPOVER_CORNER_RADIUS = 6.0;
+static const float METRICS_POPOVER_ARROW_WIDTH = 20.0;   // along the edge
+static const float METRICS_POPOVER_ARROW_HEIGHT = 10.0;  // away from the edge
+static const float METRICS_POPOVER_CONTENT_INSET = METRICS_DRAWER_MARGIN;
 static const float METRICS_TITLEBAR_HEIGHT = 22.0;
 // TODO: Remove the following 2 lines once WindowManager has been updated
 static const float METRICS_TITLEBAR_EDGE_BUTTON_WIDTH = 22.0;      // TODO: Remove

@@ -28,6 +28,7 @@
 
 NSString *const GBWindowRoleSheet = @"sheet";
 NSString *const GBWindowRoleDrawer = @"drawer";
+NSString *const GBWindowRolePopover = @"popover";
 
 static Atom GBRoleAtom(Display *dpy)
 {
@@ -63,7 +64,8 @@ void GBX11ClearAttachedRole(Display *dpy, Window xwin)
     NSString *role = [[NSString alloc] initWithBytes:value
                                               length:strnlen((char *)value, nitems)
                                             encoding:NSISOLatin1StringEncoding];
-    ours = [role isEqualToString:GBWindowRoleSheet] || [role isEqualToString:GBWindowRoleDrawer];
+    ours = [role isEqualToString:GBWindowRoleSheet] || [role isEqualToString:GBWindowRoleDrawer]
+           || [role isEqualToString:GBWindowRolePopover];
   }
   if (value != NULL) {
     XFree(value);

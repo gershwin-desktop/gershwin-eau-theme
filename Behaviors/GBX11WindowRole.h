@@ -11,6 +11,8 @@
  * WM_TRANSIENT_FOR.  Compare against these by pointer. */
 extern NSString *const GBWindowRoleSheet;
 extern NSString *const GBWindowRoleDrawer;
+/* A popover: moves with its parent keeping its offset, above it. */
+extern NSString *const GBWindowRolePopover;
 
 /* Writes role; must happen before the window is mapped. */
 void GBX11SetAttachedRole(Display *dpy, Window xwin, NSString *role);

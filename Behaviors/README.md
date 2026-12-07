@@ -38,6 +38,7 @@ saying what should change there.
 | Quit when the last window closes | `NSApplication+GB.m` |
 | Single-item combo boxes select their item | `NSComboBox+GB.m` |
 | Font resolution fallbacks (missing family, wrong weight) | `NSFont+GB.m` |
+| NSPopover: placed at its anchor with an arrow, flipped when there is no room, transient/semitransient closing, Escape, one per control (a second click on its button closes it), window role "popover" for the WM (gershwin-windowmanager POPOVERS.md) | `NSPopover+GB.m`, `GBPopover*` |
 
 ## Settings
 
@@ -71,6 +72,7 @@ declared in its own header; without it the bundle uses the fallback shown.
 | `GBThemeHooks+GWDialog.h` | `-gbLayoutGWDialog:` | GWDialog's own layout |
 | `GBThemeHooks+Sheet.h` | `-sheetAnimationDurationForWindow:`, `-drawSheetBorderInRect:forWindow:`, `-sheetDidEndForWindow:` | no animation, dark gray frame, nothing |
 | `GBThemeHooks+Window.h` | `-gbWindowWillOrderFront:` | nothing |
+| `GBThemeHooks+Popover.h` | `-popoverArrowSize`, `-popoverCornerRadius`, `-popoverContentInset`, `-drawPopoverInRect:body:arrowEdge:arrowPosition:` | 18 x 9 arrow, radius 6, inset 6, white body with a gray edge |
 
 `+[GBBehaviors playSystemSound:]` is available to themes that trigger a
 sound from drawing code (Eau's progress-bar completion sound); look it up
