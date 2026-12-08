@@ -21,16 +21,14 @@
 
 - (NSString *)windowManagerRoleForWindow:(NSWindow *)window
 {
-  /* An inward drawer lies over its parent: the window manager would not attach it, and libs-gui's
-     timer keeps it in place, so it gets no role. */
-  return EauIsDrawerWindow(window) && !EauDrawerIsInward(window) ? @"drawer" : nil;
+  return EauIsDrawerWindow(window) ? @"drawer" : nil;
 }
 
 /* The drawer's two outer corners are rounded; the window manager cuts the
  * outline with a smooth edge and bends the shadow along. */
 - (NSData *)windowManagerShapePathForWindow:(NSWindow *)window
 {
-  if (!EauIsDrawerWindow(window) || EauDrawerIsInward(window)) {
+  if (!EauIsDrawerWindow(window)) {
     return nil;
   }
   return [EauDrawerGeometry shapePathForEdge:EauDrawerEdgeOfWindow(window)

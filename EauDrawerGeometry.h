@@ -25,18 +25,30 @@
                trailing: (CGFloat)trailing
                  margin: (CGFloat)margin;
 
-/* A drawer that cannot open outward opens inward: over the parent's content
- * along the same edge, as thick and as long as it would be outside.  Its
- * side against the edge is placed from parentFrame (the content rect libs-gui
- * gives is in points at an interface scale above 1); a top edge keeps it
- * below the content's top, under the title bar. */
-+ (NSRect) inwardFrameForEdge: (NSRectEdge)edge
-                  parentFrame: (NSRect)parentFrame
-                parentContent: (NSRect)parentContent
-                  contentSize: (NSSize)contentSize
-                      leading: (CGFloat)leading
-                     trailing: (CGFloat)trailing
-                       margin: (CGFloat)margin;
+/* The same at an interface scale above 1, as the theme calls it: frames
+ * are device pixels like GNUstep's window frames, while the content size,
+ * the offsets and the margin are points, as the application and the
+ * metrics give them, and parentContent is what libs-gui's
+ * -contentRectForFrameRect: answers: its origin in pixels, its size in
+ * points. */
++ (NSRect) frameForEdge: (NSRectEdge)edge
+            parentFrame: (NSRect)parentFrame
+          parentContent: (NSRect)parentContent
+            contentSize: (NSSize)contentSize
+                leading: (CGFloat)leading
+               trailing: (CGFloat)trailing
+                 margin: (CGFloat)margin
+                  scale: (CGFloat)scale;
+
+/* Where the floating panel goes that shows a drawer's content when the
+ * drawer has no room beside its window, not even with the window moved:
+ * beside the parent on edge, its top (or left end) level with the parent's,
+ * and moved onto visible as far as needed, over the parent if it must be.
+ * size is the panel's frame size. */
++ (NSRect) floatingFrameOfSize: (NSSize)size
+                  besideParent: (NSRect)parentFrame
+                        onEdge: (NSRectEdge)edge
+                       visible: (NSRect)visible;
 
 /* How far to move the parent so that drawer (its outward frame, opening on
  * edge) lies inside visible, keeping the parent inside visible along that

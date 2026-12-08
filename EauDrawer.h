@@ -15,11 +15,10 @@
 /* YES for the window libs-gui shows an NSDrawer in. */
 BOOL EauIsDrawerWindow(NSWindow *window);
 
-/* YES while a drawer is open inward, over its parent's content: next to
- * the parent there was no room on the screen, even with the parent moved.
- * The window manager does not attach such a drawer (it would lie over its
- * parent); libs-gui's timer keeps it in place. */
-BOOL EauDrawerIsInward(NSWindow *window);
+/* YES while a drawer's content shows in a floating panel beside its
+ * parent, because the drawer had no room on the screen, not even with the
+ * parent moved; the drawer's own window is not shown then. */
+BOOL EauDrawerIsFloating(NSWindow *window);
 
 /* The edge of its parent a drawer's window comes out of. */
 NSRectEdge EauDrawerEdgeOfWindow(NSWindow *window);

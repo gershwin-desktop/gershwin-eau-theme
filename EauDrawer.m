@@ -15,6 +15,7 @@
 - (NSDrawer *) drawer;
 - (NSBox *) container;
 - (NSRect) frameFromParentWindowFrameInState: (NSInteger)state;
+- (void) openOnEdge: (NSRectEdge)edge;
 - (void) configureContainer: (NSRect)contentRect;
 - (void) slideOpen: (BOOL)opening onEdge: (NSRectEdge)edge;
 @end
@@ -35,18 +36,6 @@ BOOL EauIsDrawerWindow(NSWindow *window)
 {
   Class cls = EAUDrawerWindowClass();
   return cls != Nil && [window isKindOfClass: cls];
-}
-
-static char EAUDrawerInwardKey;
-
-BOOL EauDrawerIsInward(NSWindow *window)
-{
-  return EauIsDrawerWindow(window) && [objc_getAssociatedObject(window, &EAUDrawerInwardKey) boolValue];
-}
-
-static void EAUSetDrawerInward(NSWindow *window, BOOL inward)
-{
-  objc_setAssociatedObject(window, &EAUDrawerInwardKey, inward ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 NSRectEdge EauDrawerEdgeOfWindow(NSWindow *window)
@@ -217,6 +206,186 @@ static NSSize EAUContentSizeOfDrawer(NSDrawer *drawer)
 
 @end
 
+#pragma mark - No room on the screen
+
+/* A drawer that has no room beside its window, not even with the window
+ * moved, shows its content in a utility panel beside the window instead:
+ * on the screen, above the window (WM_TRANSIENT_FOR, no attachment role, so
+ * the window manager treats it as the window's ordinary utility panel),
+ * moving with it, and back in the drawer as soon as there is room again or
+ * the drawer closes. */
+@interface EAUDrawerFloat : NSObject
+@property (nonatomic, strong) NSPanel *panel;
+@property (nonatomic, strong) NSView *view;
+@property (nonatomic, weak) NSView *home;
+@property (nonatomic) NSRect homeFrame;
+@property (nonatomic, weak) NSWindow *drawerWindow;
+@property (nonatomic) NSPoint parentOrigin;
+@property (nonatomic) BOOL docking;
+@end
+
+static char EAUDrawerFloatKey;
+
+static EAUDrawerFloat *EAUFloatOf(NSWindow *drawerWindow)
+{
+  return objc_getAssociatedObject(drawerWindow, &EAUDrawerFloatKey);
+}
+
+BOOL EauDrawerIsFloating(NSWindow *window)
+{
+  return EauIsDrawerWindow(window) && EAUFloatOf(window) != nil;
+}
+
+static NSRect EAUVisibleFrameOf(NSWindow *window)
+{
+  NSScreen *screen = [window screen] ? [window screen] : [NSScreen mainScreen];
+  return [screen visibleFrame];
+}
+
+/* YES when the drawer fits beside its parent as the parent is now; with
+ * move, the parent is moved just far enough when that makes it fit. */
+static BOOL EAUDrawerHasRoom(NSWindow *drawerWindow, BOOL move)
+{
+  NSWindow *parent = [drawerWindow parentWindow];
+  NSPoint shift;
+  NSRect outward = [drawerWindow frameFromParentWindowFrameInState: NSDrawerOpenState];
+
+  if (![EauDrawerGeometry shift: &shift
+                 forDrawerFrame: outward
+                         onEdge: [[drawerWindow drawer] edge]
+                    parentFrame: [parent frame]
+                        visible: EAUVisibleFrameOf(parent)])
+    {
+      return NO;
+    }
+  if (shift.x == 0 && shift.y == 0)
+    {
+      return YES;
+    }
+  if (!move)
+    {
+      return NO;
+    }
+  NSPoint origin = [parent frame].origin;
+  [parent setFrameOrigin: NSMakePoint(origin.x + shift.x, origin.y + shift.y)];
+  return YES;
+}
+
+@interface EAUDrawerFloat (Following)
+- (void) parentChanged: (NSNotification *)note;
+- (void) windowWillClose: (NSNotification *)note;
+@end
+
+static void EAUFloatDrawer(NSWindow *drawerWindow)
+{
+  NSWindow *parent = [drawerWindow parentWindow];
+  NSDrawer *drawer = [drawerWindow drawer];
+  NSView *view = [drawer contentView];
+  EAUDrawerFloat *f = [EAUDrawerFloat new];
+  NSRect content;
+  NSPanel *panel;
+
+  if (view == nil)
+    {
+      return;
+    }
+  f.drawerWindow = drawerWindow;
+  f.view = view;
+  f.home = [view superview];
+  f.homeFrame = [view frame];
+  content = NSMakeRect(0, 0, NSWidth([view frame]), NSHeight([view frame]));
+  panel = [[NSPanel alloc] initWithContentRect: content
+                                     styleMask: NSTitledWindowMask | NSClosableWindowMask | NSUtilityWindowMask
+                                       backing: NSBackingStoreBuffered
+                                         defer: NO];
+  [panel setTitle: [parent title] ? [parent title] : @""];
+  [panel setReleasedWhenClosed: NO];
+  [panel setHidesOnDeactivate: YES];
+  [panel setDelegate: (id<NSWindowDelegate>)f];
+  [view removeFromSuperview];
+  [view setFrameOrigin: NSZeroPoint];
+  [[panel contentView] addSubview: view];
+  f.panel = panel;
+  objc_setAssociatedObject(drawerWindow, &EAUDrawerFloatKey, f, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+
+  [panel setFrame: [EauDrawerGeometry floatingFrameOfSize: [panel frame].size
+                                             besideParent: [parent frame]
+                                                   onEdge: [drawer edge]
+                                                  visible: EAUVisibleFrameOf(parent)]
+          display: NO];
+  f.parentOrigin = [parent frame].origin;
+  /* WM_TRANSIENT_FOR: the window manager keeps it above its window. */
+  [panel setParentWindow: parent];
+  [panel orderFront: nil];
+  [[NSNotificationCenter defaultCenter] addObserver: f
+                                           selector: @selector(parentChanged:)
+                                               name: NSWindowDidMoveNotification
+                                             object: parent];
+  [[NSNotificationCenter defaultCenter] addObserver: f
+                                           selector: @selector(parentChanged:)
+                                               name: NSWindowDidResizeNotification
+                                             object: parent];
+}
+
+/* The content goes back into the drawer; the drawer's window is not shown here. */
+static void EAUDockDrawer(NSWindow *drawerWindow)
+{
+  EAUDrawerFloat *f = EAUFloatOf(drawerWindow);
+
+  if (f == nil || f.docking)
+    {
+      return;
+    }
+  f.docking = YES;
+  [[NSNotificationCenter defaultCenter] removeObserver: f];
+  [f.view removeFromSuperview];
+  [f.view setFrame: f.homeFrame];
+  [f.home addSubview: f.view];
+  [f.panel setDelegate: nil];
+  [f.panel setParentWindow: nil];
+  [f.panel orderOut: nil];
+  objc_setAssociatedObject(drawerWindow, &EAUDrawerFloatKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+@implementation EAUDrawerFloat
+
+/* It moves with its window, stays on the screen, and goes back into the
+ * drawer when the window has room for it again. */
+- (void) parentChanged: (NSNotification *)note
+{
+  NSWindow *drawerWindow = self.drawerWindow;
+  NSWindow *parent = [drawerWindow parentWindow];
+  NSRect frame = [self.panel frame];
+  NSPoint now = [parent frame].origin;
+  NSRect visible = EAUVisibleFrameOf(parent);
+
+  if (EAUDrawerHasRoom(drawerWindow, NO))
+    {
+      NSRectEdge edge = [[drawerWindow drawer] edge];
+      EAUDockDrawer(drawerWindow);
+      [drawerWindow openOnEdge: edge];
+      return;
+    }
+  frame.origin.x += now.x - self.parentOrigin.x;
+  frame.origin.y += now.y - self.parentOrigin.y;
+  frame.origin.x = MAX(NSMinX(visible), MIN(NSMinX(frame), NSMaxX(visible) - NSWidth(frame)));
+  frame.origin.y = MIN(NSMaxY(visible) - NSHeight(frame), MAX(NSMinY(frame), NSMinY(visible)));
+  self.parentOrigin = now;
+  [self.panel setFrame: frame display: YES];
+}
+
+/* Closing the panel closes the drawer. */
+- (void) windowWillClose: (NSNotification *)note
+{
+  NSDrawer *drawer = [self.drawerWindow drawer];
+  if (!self.docking)
+    {
+      [drawer close];
+    }
+}
+
+@end
+
 #pragma mark - GSDrawerWindow
 
 @interface EauDrawerWindowSwizzles : NSObject
@@ -251,7 +420,8 @@ static void EAUDrawerSwizzle(Class target, Class source, SEL original, SEL repla
   EAUDrawerSwizzle(cls, self, @selector(configureContainer:), @selector(eau_configureContainer:));
   EAUDrawerSwizzle(cls, self, @selector(slideOpen:onEdge:), @selector(eau_slideOpen:onEdge:));
   EAUDrawerSwizzle(cls, self, @selector(_resetWindowPosition), @selector(eau_resetWindowPosition));
-  EAUDrawerSwizzle(cls, self, @selector(becomeKeyWindow), @selector(eau_becomeKeyWindow));
+  EAUDrawerSwizzle(cls, self, @selector(openOnEdge:), @selector(eau_openOnEdge:));
+  EAUDrawerSwizzle(cls, self, @selector(closeOnEdge:), @selector(eau_closeOnEdge:));
   EAUDrawerSwizzle([NSDrawer class], [EauDrawerSwizzles class],
                    @selector(setContentSize:), @selector(eau_setContentSize:));
   EAUDrawerSwizzle([NSDrawer class], [EauDrawerSwizzles class],
@@ -274,58 +444,15 @@ static void EAUDrawerSwizzle(Class target, Class source, SEL original, SEL repla
       return [self eau_frameFromParentWindowFrameInState: state];
     }
   parentFrame = [parent frame];
-  if (EauDrawerIsInward(drawerWindow))
-    {
-      return [EauDrawerGeometry inwardFrameForEdge: [drawer edge]
-                                       parentFrame: parentFrame
-                                     parentContent: [parent contentRectForFrameRect: parentFrame]
-                                       contentSize: EAUContentSizeOfDrawer(drawer)
-                                           leading: [drawer leadingOffset]
-                                          trailing: [drawer trailingOffset]
-                                            margin: METRICS_DRAWER_MARGIN];
-    }
+  /* The content size, offsets and margin are points, the frames pixels. */
   return [EauDrawerGeometry frameForEdge: [drawer edge]
                              parentFrame: parentFrame
                            parentContent: [parent contentRectForFrameRect: parentFrame]
                              contentSize: EAUContentSizeOfDrawer(drawer)
                                  leading: [drawer leadingOffset]
                                 trailing: [drawer trailingOffset]
-                                  margin: METRICS_DRAWER_MARGIN];
-}
-
-/* When it opens, a drawer that would stick out of the screen moves its
- * parent just far enough, or, when the parent and the drawer together are
- * too wide for the screen, opens inward over the parent's content.  Decided
- * once per opening: moving the window under the user's hands, or flipping
- * the drawer while the window is dragged, would fight the user. */
-static void EAUPlaceDrawerForOpening(NSWindow *drawerWindow)
-{
-  NSWindow *parent = [drawerWindow parentWindow];
-  NSDrawer *drawer = [drawerWindow drawer];
-  NSScreen *screen = [parent screen] ? [parent screen] : [NSScreen mainScreen];
-  NSPoint shift;
-  NSRect outward;
-
-  EAUSetDrawerInward(drawerWindow, NO);
-  if (parent == nil || drawer == nil || screen == nil)
-    {
-      return;
-    }
-  outward = [drawerWindow frameFromParentWindowFrameInState: NSDrawerOpenState];
-  if ([EauDrawerGeometry shift: &shift
-                forDrawerFrame: outward
-                        onEdge: [drawer edge]
-                   parentFrame: [parent frame]
-                       visible: [screen visibleFrame]])
-    {
-      if (shift.x != 0 || shift.y != 0)
-        {
-          NSPoint origin = [parent frame].origin;
-          [parent setFrameOrigin: NSMakePoint(origin.x + shift.x, origin.y + shift.y)];
-        }
-      return;
-    }
-  EAUSetDrawerInward(drawerWindow, YES);
+                                  margin: METRICS_DRAWER_MARGIN
+                                   scale: [parent userSpaceScaleFactor]];
 }
 
 /* The container box is inset by the drawer margin and draws nothing itself:
@@ -366,34 +493,50 @@ static void EAUPlaceDrawerForOpening(NSWindow *drawerWindow)
     }
   if (opening)
     {
-      EAUPlaceDrawerForOpening(drawerWindow);
       [drawerWindow setFrame: [drawerWindow frameFromParentWindowFrameInState: NSDrawerOpenState]
                      display: YES];
     }
 }
 
-/* libs-gui puts the parent back in front of its drawer every tenth of a
- * second and whenever the drawer takes the keyboard, which is right for a
- * drawer beside the window and buries one that opened inward over it. */
-static void EAURaiseInwardDrawer(NSWindow *drawerWindow)
+/* Opening: the parent moves when that makes room; with no room at all the
+ * content floats in a panel and the drawer's window is not shown. */
+- (void) eau_openOnEdge: (NSRectEdge)edge
 {
-  NSWindow *parent = [drawerWindow parentWindow];
-  if (EauThemeIsActive() && EauDrawerIsInward(drawerWindow) && [drawerWindow isVisible] && parent != nil)
+  NSWindow *drawerWindow = (NSWindow *)self;
+
+  if (!EauThemeIsActive() || [drawerWindow parentWindow] == nil || [drawerWindow drawer] == nil
+      || ![[drawerWindow parentWindow] isVisible])
     {
-      [drawerWindow orderWindow: NSWindowAbove relativeTo: [parent windowNumber]];
+      [self eau_openOnEdge: edge];
+      return;
     }
+  if (EauDrawerIsFloating(drawerWindow))
+    {
+      return;
+    }
+  if (EAUDrawerHasRoom(drawerWindow, YES))
+    {
+      [self eau_openOnEdge: edge];
+      return;
+    }
+  EAUFloatDrawer(drawerWindow);
 }
 
+- (void) eau_closeOnEdge: (NSRectEdge)edge
+{
+  EAUDockDrawer((NSWindow *)self);
+  [self eau_closeOnEdge: edge];
+}
+
+/* libs-gui's timer and the parent's moves put the drawer's window back on
+ * the screen; while the content floats the panel follows instead. */
 - (void) eau_resetWindowPosition
 {
+  if (EauDrawerIsFloating((NSWindow *)self))
+    {
+      return;
+    }
   [self eau_resetWindowPosition];
-  EAURaiseInwardDrawer((NSWindow *)self);
-}
-
-- (void) eau_becomeKeyWindow
-{
-  [self eau_becomeKeyWindow];
-  EAURaiseInwardDrawer((NSWindow *)self);
 }
 
 @end

@@ -67,31 +67,43 @@ static void EAUAppendCommand(NSMutableData *path, int32_t command)
     }
 }
 
-+ (NSRect) inwardFrameForEdge: (NSRectEdge)edge
-                  parentFrame: (NSRect)parentFrame
-                parentContent: (NSRect)parentContent
-                  contentSize: (NSSize)contentSize
-                      leading: (CGFloat)leading
-                     trailing: (CGFloat)trailing
-                       margin: (CGFloat)margin
++ (NSRect) frameForEdge: (NSRectEdge)edge
+            parentFrame: (NSRect)parentFrame
+          parentContent: (NSRect)parentContent
+            contentSize: (NSSize)contentSize
+                leading: (CGFloat)leading
+               trailing: (CGFloat)trailing
+                 margin: (CGFloat)margin
+                  scale: (CGFloat)scale
 {
-  NSRect r = [self frameForEdge: edge
-                    parentFrame: parentFrame
-                  parentContent: parentContent
-                    contentSize: contentSize
-                        leading: leading
-                       trailing: trailing
-                         margin: margin];
-  /* Same length and thickness, moved from beyond the edge to just inside it.  From the frame, which is
-     in the screen's units like the drawer: at an interface scale above 1 libs-gui gives the content rect
-     in points (applications make up for that in the length and offsets they pass). */
+  NSRect content = NSMakeRect(NSMinX(parentContent), NSMinY(parentContent),
+                              NSWidth(parentContent) * scale, NSHeight(parentContent) * scale);
+  return [self frameForEdge: edge
+                parentFrame: parentFrame
+              parentContent: content
+                contentSize: NSMakeSize(contentSize.width * scale, contentSize.height * scale)
+                    leading: leading * scale
+                   trailing: trailing * scale
+                     margin: margin * scale];
+}
+
++ (NSRect) floatingFrameOfSize: (NSSize)size
+                  besideParent: (NSRect)parentFrame
+                        onEdge: (NSRectEdge)edge
+                       visible: (NSRect)visible
+{
+  NSRect r;
+  r.size = size;
   switch (edge)
     {
-      case NSMaxXEdge: r.origin.x = NSMaxX(parentFrame) - NSWidth(r); break;
-      case NSMinXEdge: r.origin.x = NSMinX(parentFrame); break;
-      case NSMaxYEdge: r.origin.y = NSMaxY(parentContent) - NSHeight(r); break;
-      default:         r.origin.y = NSMinY(parentFrame); break;
+      case NSMaxXEdge: r.origin = NSMakePoint(NSMaxX(parentFrame), NSMaxY(parentFrame) - size.height); break;
+      case NSMinXEdge: r.origin = NSMakePoint(NSMinX(parentFrame) - size.width, NSMaxY(parentFrame) - size.height); break;
+      case NSMaxYEdge: r.origin = NSMakePoint(NSMinX(parentFrame), NSMaxY(parentFrame)); break;
+      default:         r.origin = NSMakePoint(NSMinX(parentFrame), NSMinY(parentFrame) - size.height); break;
     }
+  /* On the screen, over the parent if it must be; a panel larger than the screen starts at its top left. */
+  r.origin.x = MAX(NSMinX(visible), MIN(NSMinX(r), NSMaxX(visible) - size.width));
+  r.origin.y = MIN(NSMaxY(visible) - size.height, MAX(NSMinY(r), NSMinY(visible)));
   return r;
 }
 
