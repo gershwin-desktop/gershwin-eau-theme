@@ -67,6 +67,73 @@ static void EAUAppendCommand(NSMutableData *path, int32_t command)
     }
 }
 
++ (NSRect) inwardFrameForEdge: (NSRectEdge)edge
+                  parentFrame: (NSRect)parentFrame
+                parentContent: (NSRect)parentContent
+                  contentSize: (NSSize)contentSize
+                      leading: (CGFloat)leading
+                     trailing: (CGFloat)trailing
+                       margin: (CGFloat)margin
+{
+  NSRect r = [self frameForEdge: edge
+                    parentFrame: parentFrame
+                  parentContent: parentContent
+                    contentSize: contentSize
+                        leading: leading
+                       trailing: trailing
+                         margin: margin];
+  /* Same length and thickness, moved from beyond the edge to just inside it.  From the frame, which is
+     in the screen's units like the drawer: at an interface scale above 1 libs-gui gives the content rect
+     in points (applications make up for that in the length and offsets they pass). */
+  switch (edge)
+    {
+      case NSMaxXEdge: r.origin.x = NSMaxX(parentFrame) - NSWidth(r); break;
+      case NSMinXEdge: r.origin.x = NSMinX(parentFrame); break;
+      case NSMaxYEdge: r.origin.y = NSMaxY(parentContent) - NSHeight(r); break;
+      default:         r.origin.y = NSMinY(parentFrame); break;
+    }
+  return r;
+}
+
++ (BOOL) shift: (NSPoint *)shift
+ forDrawerFrame: (NSRect)drawer
+         onEdge: (NSRectEdge)edge
+    parentFrame: (NSRect)parentFrame
+        visible: (NSRect)visible
+{
+  NSPoint move = NSZeroPoint;
+  NSRect moved;
+
+  switch (edge)
+    {
+      case NSMaxXEdge: move.x = MIN(0.0, NSMaxX(visible) - NSMaxX(drawer)); break;
+      case NSMinXEdge: move.x = MAX(0.0, NSMinX(visible) - NSMinX(drawer)); break;
+      case NSMaxYEdge: move.y = MIN(0.0, NSMaxY(visible) - NSMaxY(drawer)); break;
+      default:         move.y = MAX(0.0, NSMinY(visible) - NSMinY(drawer)); break;
+    }
+  /* The window has to stay on the screen along the way it moved, the drawer too. */
+  moved = NSOffsetRect(parentFrame, move.x, move.y);
+  drawer = NSOffsetRect(drawer, move.x, move.y);
+  if (edge == NSMinXEdge || edge == NSMaxXEdge)
+    {
+      if (NSMinX(moved) < NSMinX(visible) || NSMaxX(moved) > NSMaxX(visible)
+          || NSMinX(drawer) < NSMinX(visible) || NSMaxX(drawer) > NSMaxX(visible))
+        {
+          return NO;
+        }
+    }
+  else if (NSMinY(moved) < NSMinY(visible) || NSMaxY(moved) > NSMaxY(visible)
+           || NSMinY(drawer) < NSMinY(visible) || NSMaxY(drawer) > NSMaxY(visible))
+    {
+      return NO;
+    }
+  if (shift)
+    {
+      *shift = move;
+    }
+  return YES;
+}
+
 + (NSRect) contentRectForBounds: (NSRect)bounds margin: (CGFloat)margin
 {
   return NSInsetRect(bounds, margin, margin);

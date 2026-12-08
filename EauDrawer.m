@@ -37,6 +37,18 @@ BOOL EauIsDrawerWindow(NSWindow *window)
   return cls != Nil && [window isKindOfClass: cls];
 }
 
+static char EAUDrawerInwardKey;
+
+BOOL EauDrawerIsInward(NSWindow *window)
+{
+  return EauIsDrawerWindow(window) && [objc_getAssociatedObject(window, &EAUDrawerInwardKey) boolValue];
+}
+
+static void EAUSetDrawerInward(NSWindow *window, BOOL inward)
+{
+  objc_setAssociatedObject(window, &EAUDrawerInwardKey, inward ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 NSRectEdge EauDrawerEdgeOfWindow(NSWindow *window)
 {
   return [[window drawer] edge];
@@ -238,6 +250,8 @@ static void EAUDrawerSwizzle(Class target, Class source, SEL original, SEL repla
                    @selector(eau_frameFromParentWindowFrameInState:));
   EAUDrawerSwizzle(cls, self, @selector(configureContainer:), @selector(eau_configureContainer:));
   EAUDrawerSwizzle(cls, self, @selector(slideOpen:onEdge:), @selector(eau_slideOpen:onEdge:));
+  EAUDrawerSwizzle(cls, self, @selector(_resetWindowPosition), @selector(eau_resetWindowPosition));
+  EAUDrawerSwizzle(cls, self, @selector(becomeKeyWindow), @selector(eau_becomeKeyWindow));
   EAUDrawerSwizzle([NSDrawer class], [EauDrawerSwizzles class],
                    @selector(setContentSize:), @selector(eau_setContentSize:));
   EAUDrawerSwizzle([NSDrawer class], [EauDrawerSwizzles class],
@@ -260,6 +274,16 @@ static void EAUDrawerSwizzle(Class target, Class source, SEL original, SEL repla
       return [self eau_frameFromParentWindowFrameInState: state];
     }
   parentFrame = [parent frame];
+  if (EauDrawerIsInward(drawerWindow))
+    {
+      return [EauDrawerGeometry inwardFrameForEdge: [drawer edge]
+                                       parentFrame: parentFrame
+                                     parentContent: [parent contentRectForFrameRect: parentFrame]
+                                       contentSize: EAUContentSizeOfDrawer(drawer)
+                                           leading: [drawer leadingOffset]
+                                          trailing: [drawer trailingOffset]
+                                            margin: METRICS_DRAWER_MARGIN];
+    }
   return [EauDrawerGeometry frameForEdge: [drawer edge]
                              parentFrame: parentFrame
                            parentContent: [parent contentRectForFrameRect: parentFrame]
@@ -267,6 +291,41 @@ static void EAUDrawerSwizzle(Class target, Class source, SEL original, SEL repla
                                  leading: [drawer leadingOffset]
                                 trailing: [drawer trailingOffset]
                                   margin: METRICS_DRAWER_MARGIN];
+}
+
+/* When it opens, a drawer that would stick out of the screen moves its
+ * parent just far enough, or, when the parent and the drawer together are
+ * too wide for the screen, opens inward over the parent's content.  Decided
+ * once per opening: moving the window under the user's hands, or flipping
+ * the drawer while the window is dragged, would fight the user. */
+static void EAUPlaceDrawerForOpening(NSWindow *drawerWindow)
+{
+  NSWindow *parent = [drawerWindow parentWindow];
+  NSDrawer *drawer = [drawerWindow drawer];
+  NSScreen *screen = [parent screen] ? [parent screen] : [NSScreen mainScreen];
+  NSPoint shift;
+  NSRect outward;
+
+  EAUSetDrawerInward(drawerWindow, NO);
+  if (parent == nil || drawer == nil || screen == nil)
+    {
+      return;
+    }
+  outward = [drawerWindow frameFromParentWindowFrameInState: NSDrawerOpenState];
+  if ([EauDrawerGeometry shift: &shift
+                forDrawerFrame: outward
+                        onEdge: [drawer edge]
+                   parentFrame: [parent frame]
+                       visible: [screen visibleFrame]])
+    {
+      if (shift.x != 0 || shift.y != 0)
+        {
+          NSPoint origin = [parent frame].origin;
+          [parent setFrameOrigin: NSMakePoint(origin.x + shift.x, origin.y + shift.y)];
+        }
+      return;
+    }
+  EAUSetDrawerInward(drawerWindow, YES);
 }
 
 /* The container box is inset by the drawer margin and draws nothing itself:
@@ -307,9 +366,34 @@ static void EAUDrawerSwizzle(Class target, Class source, SEL original, SEL repla
     }
   if (opening)
     {
+      EAUPlaceDrawerForOpening(drawerWindow);
       [drawerWindow setFrame: [drawerWindow frameFromParentWindowFrameInState: NSDrawerOpenState]
                      display: YES];
     }
+}
+
+/* libs-gui puts the parent back in front of its drawer every tenth of a
+ * second and whenever the drawer takes the keyboard, which is right for a
+ * drawer beside the window and buries one that opened inward over it. */
+static void EAURaiseInwardDrawer(NSWindow *drawerWindow)
+{
+  NSWindow *parent = [drawerWindow parentWindow];
+  if (EauThemeIsActive() && EauDrawerIsInward(drawerWindow) && [drawerWindow isVisible] && parent != nil)
+    {
+      [drawerWindow orderWindow: NSWindowAbove relativeTo: [parent windowNumber]];
+    }
+}
+
+- (void) eau_resetWindowPosition
+{
+  [self eau_resetWindowPosition];
+  EAURaiseInwardDrawer((NSWindow *)self);
+}
+
+- (void) eau_becomeKeyWindow
+{
+  [self eau_becomeKeyWindow];
+  EAURaiseInwardDrawer((NSWindow *)self);
 }
 
 @end

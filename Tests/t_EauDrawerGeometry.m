@@ -112,5 +112,65 @@ int main(void)
   END_SET("outline")
 
   [arp release];
+  /* Near the screen's edges and too wide, at scales 1.0 and 1.5. Frames are device pixels; the content
+     size comes in them too, as applications scale it themselves for libs-gui's NSDrawer; the margin is
+     not scaled. */
+  {
+    const CGFloat scales[2] = {1.0, 1.5};
+    int k;
+    for (k = 0; k < 2; k++)
+      {
+        CGFloat sc = scales[k];
+        NSRect screen = NSMakeRect(0, 0, 1600 * sc, 1000 * sc);
+        NSSize content = NSMakeSize(200 * sc, 300 * sc);
+        NSRect parent = NSMakeRect(300 * sc, 200 * sc, 800 * sc, 500 * sc);
+        NSRect inside = NSMakeRect(300 * sc, 200 * sc, 800 * sc, 478 * sc);
+        NSRect r = [EauDrawerGeometry frameForEdge: NSMaxXEdge parentFrame: parent parentContent: inside
+                                       contentSize: content leading: 0 trailing: 0 margin: 6];
+        PASS(near(NSWidth(r), 200 * sc + 12) && near(NSMinX(r), NSMaxX(parent)),
+             "scale %g: as thick as content and margins: %g", sc, NSWidth(r));
+        NSPoint shift = NSMakePoint(99, 99);
+        PASS([EauDrawerGeometry shift: &shift forDrawerFrame: r onEdge: NSMaxXEdge parentFrame: parent
+                              visible: screen] && shift.x == 0 && shift.y == 0,
+             "scale %g: room on the screen: the window stays", sc);
+
+        /* Near the right edge: the window moves left just far enough. */
+        NSRect nearRight = NSMakeRect(700 * sc, 200 * sc, 800 * sc, 500 * sc);
+        NSRect nr = [EauDrawerGeometry frameForEdge: NSMaxXEdge parentFrame: nearRight parentContent: nearRight
+                                        contentSize: content leading: 0 trailing: 0 margin: 6];
+        PASS([EauDrawerGeometry shift: &shift forDrawerFrame: nr onEdge: NSMaxXEdge parentFrame: nearRight
+                              visible: screen]
+             && near(shift.x, NSMaxX(screen) - NSMaxX(nr)) && shift.y == 0,
+             "scale %g: near the right edge the window moves left by %g", sc, shift.x);
+
+        /* Near the left edge with a drawer on the left: it moves right. */
+        NSRect nearLeft = NSMakeRect(50 * sc, 200 * sc, 800 * sc, 500 * sc);
+        NSRect nl = [EauDrawerGeometry frameForEdge: NSMinXEdge parentFrame: nearLeft parentContent: nearLeft
+                                        contentSize: content leading: 0 trailing: 0 margin: 6];
+        PASS([EauDrawerGeometry shift: &shift forDrawerFrame: nl onEdge: NSMinXEdge parentFrame: nearLeft
+                              visible: screen]
+             && near(shift.x, NSMinX(screen) - NSMinX(nl)) && near(NSMinX(nearLeft) + shift.x - (200 * sc + 12), 0),
+             "scale %g: near the left edge the window moves right by %g", sc, shift.x);
+
+        /* Too wide for the screen with the drawer: it opens inward, over the content's right side. */
+        NSRect wide = NSMakeRect(50 * sc, 200 * sc, 1500 * sc, 500 * sc);
+        NSRect wr = [EauDrawerGeometry frameForEdge: NSMaxXEdge parentFrame: wide parentContent: wide
+                                        contentSize: content leading: 0 trailing: 0 margin: 6];
+        PASS(![EauDrawerGeometry shift: &shift forDrawerFrame: wr onEdge: NSMaxXEdge parentFrame: wide
+                               visible: screen],
+             "scale %g: a window too wide for its drawer is not moved", sc);
+        /* libs-gui's content rect is in points at a scale above 1: the side against the edge comes from the
+           frame. */
+        NSRect points = NSMakeRect(NSMinX(wide), NSMinY(wide), NSWidth(wide) / sc, NSHeight(wide));
+        NSRect in = [EauDrawerGeometry inwardFrameForEdge: NSMaxXEdge parentFrame: wide parentContent: points
+                                              contentSize: content leading: 0 trailing: 0 margin: 6];
+        PASS(near(NSMaxX(in), NSMaxX(wide)) && near(NSWidth(in), 200 * sc + 12) && NSContainsRect(wide, in),
+             "scale %g: inward along the right edge, inside the window", sc);
+        NSRect inLeft = [EauDrawerGeometry inwardFrameForEdge: NSMinXEdge parentFrame: wide parentContent: wide
+                                                  contentSize: content leading: 0 trailing: 0 margin: 6];
+        PASS(near(NSMinX(inLeft), NSMinX(wide)) && NSContainsRect(wide, inLeft), "scale %g: inward on the left", sc);
+      }
+  }
+
   return 0;
 }
