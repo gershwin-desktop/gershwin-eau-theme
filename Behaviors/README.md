@@ -37,6 +37,7 @@ saying what should change there.
 | Alert sound for `NSBeep`, system sound playback | `NSBeep+GB.m`, `GBSound` |
 | Quit when the last window closes | `NSApplication+GB.m` |
 | Single-item combo boxes select their item | `NSComboBox+GB.m` |
+| Table columns reach the scroll view's edge: no gap before the vertical scroller; the column autoresizing styles work (libs-gui ignores them) | `NSTableView+GB.m` |
 | Font resolution fallbacks (missing family, wrong weight) | `NSFont+GB.m` |
 | Open and save panels: sidebar (places, volumes), folder popup, back and forward, column and list views, search, New Folder, compact save panel that expands, Command-key shortcuts (`[` `]` history, Up enclosing folder, 2/3 list and columns views, F search, Shift-G go to folder, Shift-N new folder, Shift-period hidden files, period cancel, and Shift plus O D L M P V H C K A U for the places of the file manager's Go menu) (the stock panel's OK, delegate and overwrite logic is kept; chosen through `GSTheme -openPanelClass/-savePanelClass`) | `GBFilePanels.m`, `GBFileDialogChrome`, `GBFileListing` |
 | NSPopover: placed at its anchor with an arrow, flipped when there is no room, transient/semitransient closing, Escape, one per control (a second click on its button closes it), window role "popover" for the WM (gershwin-windowmanager POPOVERS.md) | `NSPopover+GB.m`, `GBPopover*` |

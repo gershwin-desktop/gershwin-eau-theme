@@ -49,3 +49,9 @@ t_GBWheelLink_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 t_GBFileListing_OBJC_FILES += ../GBFileListing.m
 t_GBFileListing_TOOL_LIBS += -lgnustep-base
 ../GBFileListing.m_FILE_FLAGS += -fobjc-arc
+
+# The table category, built with ARC like the bundle; it swizzles NSTableView
+# on load, which is what the test checks.
+t_GBTableColumnFill_OBJC_FILES += ../NSTableView+GB.m
+t_GBTableColumnFill_TOOL_LIBS += -lgnustep-gui -lgnustep-base
+../NSTableView+GB.m_FILE_FLAGS += -fobjc-arc

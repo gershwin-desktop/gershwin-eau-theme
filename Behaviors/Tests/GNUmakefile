@@ -2,7 +2,7 @@ include $(GNUSTEP_MAKEFILES)/common.make
 
 TEST_TOOL_NAME = t_GBMenuSafeTriangle t_GBMenuWindowFilter t_GBFontSubstitution \
 	t_GBMenuOverflowScale t_GBMenuPIDScanMemory t_GBMenuIndexPath t_GBMenuFirstResponder t_GBWheelLink \
-	t_GBPopoverGeometry t_GBFileListing
+	t_GBPopoverGeometry t_GBFileListing t_GBTableColumnFill
 
 ADDITIONAL_CPPFLAGS += -I$(GNUSTEP_MAKEFILES)/TestFramework
 
@@ -16,6 +16,7 @@ t_GBMenuFirstResponder_OBJC_FILES = t_GBMenuFirstResponder.m
 t_GBWheelLink_OBJC_FILES = t_GBWheelLink.m
 t_GBPopoverGeometry_OBJC_FILES = t_GBPopoverGeometry.m
 t_GBFileListing_OBJC_FILES = t_GBFileListing.m
+t_GBTableColumnFill_OBJC_FILES = t_GBTableColumnFill.m
 
 -include GNUmakefile.preamble
 include $(GNUSTEP_MAKEFILES)/test-tool.make
