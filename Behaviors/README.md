@@ -38,6 +38,7 @@ saying what should change there.
 | Quit when the last window closes | `NSApplication+GB.m` |
 | Single-item combo boxes select their item | `NSComboBox+GB.m` |
 | Font resolution fallbacks (missing family, wrong weight) | `NSFont+GB.m` |
+| Open and save panels: sidebar (places, volumes), folder popup, back and forward, column and list views, search, New Folder, compact save panel that expands, Command-key shortcuts (`[` `]` history, Up enclosing folder, 2/3 list and columns views, F search, Shift-G go to folder, Shift-N new folder, Shift-period hidden files, period cancel, and Shift plus O D L M P V H C K A U for the places of the file manager's Go menu) (the stock panel's OK, delegate and overwrite logic is kept; chosen through `GSTheme -openPanelClass/-savePanelClass`) | `GBFilePanels.m`, `GBFileDialogChrome`, `GBFileListing` |
 | NSPopover: placed at its anchor with an arrow, flipped when there is no room, transient/semitransient closing, Escape, one per control (a second click on its button closes it), window role "popover" for the WM (gershwin-windowmanager POPOVERS.md) | `NSPopover+GB.m`, `GBPopover*` |
 
 ## Settings
@@ -48,6 +49,7 @@ User defaults (any domain, e.g. `defaults write NSGlobalDomain ...`):
 |---|---|---|---|
 | `GBWindowModalSheets` | BOOL | YES | NO restores libs-gui's blocking, app-modal sheets (and turns `GBAutoSheets` off) |
 | `GBAutoSheets` | BOOL | YES | NO keeps every synchronous dialog an app-modal, centered panel |
+| `GBFilePanelExpanded` | BOOL | NO | Written by the save panel's disclosure button: whether it opens with the browser shown |
 | `GBMenuSafeTriangleDelay` | seconds | 0.3 | How long the pointer may rest in the triangle toward an open submenu; 0 turns the triangle off |
 
 Files and environment:

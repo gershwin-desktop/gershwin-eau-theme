@@ -61,7 +61,14 @@
 
   if ([box titlePosition] != NSNoTitle)
     {
-      [[box titleCell] drawWithFrame: [box titleRect] inView: box];
+      /* A box loaded from a nib can carry a title cell that fills a white
+         patch behind the title; the panel color shows through instead. */
+      NSCell *titleCell = [box titleCell];
+      if ([titleCell respondsToSelector: @selector(setDrawsBackground:)])
+        {
+          [(NSTextFieldCell *)titleCell setDrawsBackground: NO];
+        }
+      [titleCell drawWithFrame: [box titleRect] inView: box];
     }
 }
 

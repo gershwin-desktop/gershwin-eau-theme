@@ -44,3 +44,8 @@ t_GBMenuFirstResponder_TOOL_LIBS += -lgnustep-gui -lgnustep-base -ldispatch
 t_GBWheelLink_OBJC_FILES += ../GBWheelLink.m
 t_GBWheelLink_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 ../GBWheelLink.m_FILE_FLAGS += -fobjc-arc
+
+# Pure model of what the open/save dialogs list, built with ARC like the bundle.
+t_GBFileListing_OBJC_FILES += ../GBFileListing.m
+t_GBFileListing_TOOL_LIBS += -lgnustep-base
+../GBFileListing.m_FILE_FLAGS += -fobjc-arc

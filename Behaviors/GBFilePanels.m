@@ -1,0 +1,301 @@
+/* GBFilePanels.m - open and save panels with a sidebar, folder popup,
+ * history and column/list views
+ *
+ * SPDX-License-Identifier: BSD-2-Clause OR GPL-3.0-or-later
+ */
+
+#import <AppKit/AppKit.h>
+#import <GNUstepGUI/GSTheme.h>
+#import <objc/runtime.h>
+
+#import "GBFileDialogChrome.h"
+
+/* The stock panels keep what matters: OK validation, delegate calls, the
+ * overwrite and extension alerts, the browser as the model of the current
+ * path.  These subclasses only put GBFileDialogChrome around that browser.
+ * What the panel looks like is the theme's business (the controls are plain
+ * AppKit ones); where things go and how they behave is decided here.
+ *
+ * TODO: Upstream to GNUstep - NSSavePanel should expose the private hooks
+ * used below (-_initWithoutGModel, -_selectTextInColumn:,
+ * -_setupForDirectory:file:, -_reloadBrowser) so a theme can supply a
+ * different file panel layout without subclassing around them. */
+@interface NSSavePanel (GBPrivate)
+- (id)_initWithoutGModel;
+- (void)_selectTextInColumn:(int)column;
+- (void)_setupForDirectory:(NSString *)path file:(NSString *)filename;
+- (void)_reloadBrowser;
+@end
+
+
+/* NSFormCell fills -textBackgroundColor over -drawingRectForBounds: after
+ * the theme drew the bezel, and the field editor takes that rect too.  The
+ * rect it computes leaves the text at the top of a block that reaches over
+ * the bezel; this cell returns the text field cell's rect, cut down to one
+ * centered line, so the fill and the editor stay inside the bezel.
+ *
+ * TODO: Upstream to GNUstep - NSFormCell should not paint over the bezel
+ * the theme drew. */
+@interface GBNameFormCell : NSFormCell
+@end
+
+@implementation GBNameFormCell
+
+- (NSRect)drawingRectForBounds:(NSRect)bounds
+{
+  typedef NSRect (*RectFn)(id, SEL, NSRect);
+  RectFn rect = (RectFn)class_getMethodImplementation([NSTextFieldCell class], _cmd);
+  NSRect r = rect(self, _cmd, bounds);
+  /* The form cell draws its bezel 3 pt in from the left (where a title would
+   * end) and then fills this rect, so the fill starts past that bezel line and
+   * stops short of the right one; it also gives the text some air. */
+  r.origin.x += 5;
+  r.size.width -= 7;
+  /* The form cell leaves the text at the top of the rect; the field editor
+   * takes this rect too, so shrinking it to one line centers both. */
+  NSFont *font = [self font];
+  CGFloat line = ceil([font ascender] - [font descender]);
+  if (line > 0 && line < NSHeight(r))
+    {
+      r.origin.y += floor((NSHeight(r) - line) / 2);
+      r.size.height = line;
+    }
+  return r;
+}
+
+@end
+
+/* NSForm creates its cells from its class method, not from -setCellClass:. */
+@interface GBNameForm : NSForm
+@end
+
+@implementation GBNameForm
+
++ (Class)cellClass
+{
+  return [GBNameFormCell class];
+}
+
+@end
+
+@interface NSSavePanel (GBFileDialogHost) <GBFileDialogHost>
+- (GBFileDialogChrome *)gbMakeChrome;
+@end
+
+@implementation NSSavePanel (GBFileDialogHost)
+
+- (NSString *)gbCurrentDirectory
+{
+  NSString *path = [_browser path];
+  BOOL dir = NO;
+  if (![[NSFileManager defaultManager] fileExistsAtPath: path isDirectory: &dir] || !dir)
+    {
+      path = [path stringByDeletingLastPathComponent];
+    }
+  return path;
+}
+
+- (void)gbNavigateToDirectory:(NSString *)path
+{
+  [self setDirectory: path];
+  [self _selectTextInColumn: [_browser lastColumn]];
+}
+
+- (void)gbSelectFileAtPath:(NSString *)path
+{
+  [self _setupForDirectory: [path stringByDeletingLastPathComponent]
+                      file: [path lastPathComponent]];
+}
+
+- (void)gbAccept
+{
+  [_okButton performClick: nil];
+}
+
+/* Swaps the stock name form for one whose cell draws like a text field. */
+- (void)gbReplaceNameForm
+{
+  __unsafe_unretained NSForm *old = _form;
+  NSString *title = [[old cellAtIndex: 0] title];
+  NSForm *form = [[GBNameForm alloc] initWithFrame: [old frame]];
+  [form addEntry: title];
+  [[form cellAtIndex: 0] setTitleWidth: 0];
+  [form setInterlineSpacing: 0];
+  [form setAutosizesCells: YES];
+  [form setDrawsBackground: NO];
+  [form setTag: NSFileHandlingPanelForm];
+  [form setAutoresizingMask: [old autoresizingMask]];
+  [form setDelegate: self];
+  [form setNextKeyView: [old nextKeyView]];
+  [_browser setNextKeyView: form];
+  [[old superview] replaceSubview: old with: form];
+  /* The panel does not retain its form (the superview owns it); a plain
+   * assignment would release the old form a second time. */
+  object_setIvar(self, class_getInstanceVariable([NSSavePanel class], "_form"), form);
+  [self setInitialFirstResponder: form];
+}
+
+- (GBFileDialogChrome *)gbMakeChrome
+{
+  [self gbReplaceNameForm];
+  return [[GBFileDialogChrome alloc] initWithPanel: self
+                                               host: self
+                                            topView: _topView
+                                         bottomView: _bottomView
+                                            browser: _browser
+                                               form: _form
+                                           okButton: _okButton];
+}
+
+@end
+
+@interface GBSavePanel : NSSavePanel
+@end
+
+@implementation GBSavePanel
+{
+  GBFileDialogChrome *_chrome;
+}
+
+- (id)_initWithoutGModel
+{
+  if ((self = [super _initWithoutGModel]))
+    {
+      _chrome = [self gbMakeChrome];
+    }
+  return self;
+}
+
+- (void)_selectTextInColumn:(int)column
+{
+  [super _selectTextInColumn: column];
+  [_chrome directoryDidChange];
+}
+
+- (void)_setupForDirectory:(NSString *)path file:(NSString *)filename
+{
+  [super _setupForDirectory: path file: filename];
+  [_chrome directoryDidChange];
+  [_chrome settingsDidChange];
+}
+
+- (void)_reloadBrowser
+{
+  [super _reloadBrowser];
+  [_chrome settingsDidChange];
+}
+
+- (void)setNameFieldLabel:(NSString *)label
+{
+  [super setNameFieldLabel: label];
+  [_chrome nameFieldLabelDidChange];
+}
+
+- (BOOL)performKeyEquivalent:(NSEvent *)event
+{
+  return [_chrome performKeyEquivalent: event] || [super performKeyEquivalent: event];
+}
+
+- (void)setAccessoryView:(NSView *)view
+{
+  [super setAccessoryView: view];
+  [_chrome accessoryViewDidChange];
+}
+
+- (void)setDirectory:(NSString *)path
+{
+  [super setDirectory: path];
+  [_chrome directoryDidChange];
+}
+
+@end
+
+@interface GBOpenPanel : NSOpenPanel
+@end
+
+@implementation GBOpenPanel
+{
+  GBFileDialogChrome *_chrome;
+}
+
+- (id)_initWithoutGModel
+{
+  if ((self = [super _initWithoutGModel]))
+    {
+      _chrome = [self gbMakeChrome];
+    }
+  return self;
+}
+
+- (void)_selectTextInColumn:(int)column
+{
+  [super _selectTextInColumn: column];
+  [_chrome directoryDidChange];
+}
+
+- (void)_setupForDirectory:(NSString *)path file:(NSString *)filename
+{
+  [super _setupForDirectory: path file: filename];
+  [_chrome directoryDidChange];
+  [_chrome settingsDidChange];
+}
+
+- (void)_reloadBrowser
+{
+  [super _reloadBrowser];
+  [_chrome settingsDidChange];
+}
+
+- (void)setNameFieldLabel:(NSString *)label
+{
+  [super setNameFieldLabel: label];
+  [_chrome nameFieldLabelDidChange];
+}
+
+- (BOOL)performKeyEquivalent:(NSEvent *)event
+{
+  return [_chrome performKeyEquivalent: event] || [super performKeyEquivalent: event];
+}
+
+- (void)setAccessoryView:(NSView *)view
+{
+  [super setAccessoryView: view];
+  [_chrome accessoryViewDidChange];
+}
+
+- (void)setDirectory:(NSString *)path
+{
+  [super setDirectory: path];
+  [_chrome directoryDidChange];
+}
+
+@end
+
+/* libs-gui asks the active theme which classes make the shared panels.  The
+ * layout is not a look, so the GSTheme base implementations are swizzled
+ * here and hold under every theme that does not override them without
+ * calling super. */
+@implementation GSTheme (GBFilePanels)
+
+- (Class)gb_openPanelClass
+{
+  return [GBOpenPanel class];
+}
+
+- (Class)gb_savePanelClass
+{
+  return [GBSavePanel class];
+}
+
++ (void)load
+{
+  Class c = [GSTheme class];
+  Method m = class_getInstanceMethod(c, @selector(openPanelClass));
+  Method g = class_getInstanceMethod(c, @selector(gb_openPanelClass));
+  method_exchangeImplementations(m, g);
+  m = class_getInstanceMethod(c, @selector(savePanelClass));
+  g = class_getInstanceMethod(c, @selector(gb_savePanelClass));
+  method_exchangeImplementations(m, g);
+}
+
+@end

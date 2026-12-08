@@ -1,0 +1,43 @@
+/* GBFileDialogChrome.h - sidebar, folder popup, history, column/list views
+ * around the stock open/save panel
+ *
+ * SPDX-License-Identifier: BSD-2-Clause OR GPL-3.0-or-later
+ */
+
+#import <AppKit/AppKit.h>
+
+/* What the chrome needs from the panel that owns it.  The panel keeps the
+ * stock logic (OK validation, delegate calls, overwrite alerts); the chrome
+ * only adds the navigation around it and talks back through these methods. */
+@protocol GBFileDialogHost <NSObject>
+/* The folder the column browser currently shows. */
+- (NSString *)gbCurrentDirectory;
+- (void)gbNavigateToDirectory:(NSString *)path;
+/* Makes the file the panel's selection (fills the name field, enables OK). */
+- (void)gbSelectFileAtPath:(NSString *)path;
+- (void)gbAccept;
+@end
+
+@interface GBFileDialogChrome : NSObject <NSTableViewDataSource, NSTableViewDelegate>
+
+- (instancetype)initWithPanel:(NSSavePanel *)panel
+                         host:(id<GBFileDialogHost>)host
+                      topView:(NSView *)topView
+                   bottomView:(NSView *)bottomView
+                      browser:(NSView *)browser
+                         form:(NSView *)form
+                     okButton:(NSButton *)okButton;
+
+/* The panel calls this whenever the browser's folder or selection changed. */
+- (void)directoryDidChange;
+/* The panel's hidden-files flag or allowed types changed. */
+- (void)settingsDidChange;
+/* The panel's name field label was set (the stock form holds the title). */
+- (void)nameFieldLabelDidChange;
+/* The panel's accessory view was set or removed. */
+- (void)accessoryViewDidChange;
+/* Command-key shortcuts; YES when one was handled. */
+- (BOOL)performKeyEquivalent:(NSEvent *)event;
+/* Re-reads the mounted volumes shown under Devices. */
+- (void)reloadSidebar;
+@end

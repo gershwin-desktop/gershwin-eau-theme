@@ -13,6 +13,9 @@ GershwinBehaviors_PRINCIPAL_CLASS = GBBehaviors
 # Wildcard so moving a behavior in or out needs no makefile edit.
 GershwinBehaviors_OBJC_FILES = $(sort $(wildcard *.m))
 
+# Toolbar glyphs of the open and save panels (the same ones the file manager uses).
+GershwinBehaviors_RESOURCE_FILES = $(wildcard Resources/*.tiff)
+
 ADDITIONAL_OBJCFLAGS += -fobjc-arc -fobjc-arc-exceptions
 ADDITIONAL_LDFLAGS += -lX11
 
