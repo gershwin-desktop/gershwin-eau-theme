@@ -36,13 +36,21 @@ typedef struct {
 GBPopoverPlacement GBPopoverPlace(NSRect anchor, NSSize body, NSRectEdge preferredSide,
                                   NSRect visible, NSSize arrow, CGFloat radius);
 
+/* As GBPopoverPlace, but along the edge the popover slides to stay inside
+ * slide (as well as visible), the arrow still pointing at the anchor. */
+GBPopoverPlacement GBPopoverPlaceIn(NSRect anchor, NSSize body, NSRectEdge preferredSide, NSRect visible,
+                                    NSRect slide, NSSize arrow, CGFloat radius);
+
 /* The same for a window at scale device pixels per point: screen rects
  * (anchor, visible) and the returned frame are device pixels, as GNUstep's
  * window frames are, while the content, inset, arrow and radius are points,
- * as views are.  The returned arrowPosition is in points, for the view. */
+ * as views are.  The returned arrowPosition is in points, for the view.
+ * window is the frame of the window the anchor is in: the popover slides
+ * along its edge to stay inside it, as AppKit's does, or inside the
+ * visible frame when the window is too small for it. */
 GBPopoverPlacement GBPopoverPlaceScaled(NSRect anchor, NSSize content, CGFloat inset,
-                                        NSRectEdge preferredSide, NSRect visible, NSSize arrow,
-                                        CGFloat radius, CGFloat scale);
+                                        NSRectEdge preferredSide, NSRect visible, NSRect window,
+                                        NSSize arrow, CGFloat radius, CGFloat scale);
 
 /* The edge opposite to edge. */
 NSRectEdge GBPopoverOppositeEdge(NSRectEdge edge);

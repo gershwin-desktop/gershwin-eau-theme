@@ -46,9 +46,14 @@ static CGFloat GBPopoverClamp(CGFloat v, CGFloat lo, CGFloat hi)
   return v > hi ? MAX(hi, lo) : (v < lo ? lo : v);
 }
 
-GBPopoverPlacement GBPopoverPlace(NSRect anchor, NSSize body, NSRectEdge preferredSide,
-                                  NSRect visible, NSSize arrow, CGFloat radius)
+GBPopoverPlacement GBPopoverPlaceIn(NSRect anchor, NSSize body, NSRectEdge preferredSide, NSRect visible,
+                                    NSRect slide, NSSize arrow, CGFloat radius)
 {
+  /* Along the edge it stays inside both. */
+  NSRect along = NSIntersectionRect(visible, slide);
+  if (NSIsEmptyRect(along)) {
+    along = visible;
+  }
   NSRectEdge opposite = GBPopoverOppositeEdge(preferredSide);
   NSRectEdge across = GBPopoverVertical(preferredSide) ? NSMaxXEdge : NSMaxYEdge;
   NSRectEdge order[4] = {preferredSide, opposite, across, GBPopoverOppositeEdge(across)};
@@ -70,15 +75,15 @@ GBPopoverPlacement GBPopoverPlace(NSRect anchor, NSSize body, NSRectEdge preferr
   p.side = side;
   if (GBPopoverVertical(side)) {
     CGFloat w = body.width, h = body.height + arrow.height;
-    CGFloat x = GBPopoverClamp(NSMidX(anchor) - w / 2, NSMinX(visible) + GBPopoverScreenMargin,
-                               NSMaxX(visible) - GBPopoverScreenMargin - w);
+    CGFloat x = GBPopoverClamp(NSMidX(anchor) - w / 2, NSMinX(along) + GBPopoverScreenMargin,
+                               NSMaxX(along) - GBPopoverScreenMargin - w);
     CGFloat y = side == NSMaxYEdge ? NSMaxY(anchor) : NSMinY(anchor) - h;
     p.frame = NSMakeRect(x, y, w, h);
     p.arrowPosition = NSMidX(anchor) - x;
   } else {
     CGFloat w = body.width + arrow.height, h = body.height;
-    CGFloat y = GBPopoverClamp(NSMidY(anchor) - h / 2, NSMinY(visible) + GBPopoverScreenMargin,
-                               NSMaxY(visible) - GBPopoverScreenMargin - h);
+    CGFloat y = GBPopoverClamp(NSMidY(anchor) - h / 2, NSMinY(along) + GBPopoverScreenMargin,
+                               NSMaxY(along) - GBPopoverScreenMargin - h);
     CGFloat x = side == NSMaxXEdge ? NSMaxX(anchor) : NSMinX(anchor) - w;
     p.frame = NSMakeRect(x, y, w, h);
     p.arrowPosition = NSMidY(anchor) - y;
@@ -90,14 +95,27 @@ GBPopoverPlacement GBPopoverPlace(NSRect anchor, NSSize body, NSRectEdge preferr
   return p;
 }
 
+GBPopoverPlacement GBPopoverPlace(NSRect anchor, NSSize body, NSRectEdge preferredSide,
+                                  NSRect visible, NSSize arrow, CGFloat radius)
+{
+  return GBPopoverPlaceIn(anchor, body, preferredSide, visible, visible, arrow, radius);
+}
+
 GBPopoverPlacement GBPopoverPlaceScaled(NSRect anchor, NSSize content, CGFloat inset,
-                                        NSRectEdge preferredSide, NSRect visible, NSSize arrow,
-                                        CGFloat radius, CGFloat scale)
+                                        NSRectEdge preferredSide, NSRect visible, NSRect window,
+                                        NSSize arrow, CGFloat radius, CGFloat scale)
 {
   NSSize body = NSMakeSize((content.width + 2 * inset) * scale, (content.height + 2 * inset) * scale);
-  GBPopoverPlacement p = GBPopoverPlace(anchor, body, preferredSide, visible,
-                                        NSMakeSize(arrow.width * scale, arrow.height * scale),
-                                        radius * scale);
+  NSSize a = NSMakeSize(arrow.width * scale, arrow.height * scale);
+  /* The side is decided against the screen first; then the popover slides along that edge to stay inside
+     its window, unless the window is too small for it along that edge. */
+  GBPopoverPlacement first = GBPopoverPlaceIn(anchor, body, preferredSide, visible, visible, a, radius * scale);
+  BOOL vertical = first.side == NSMinYEdge || first.side == NSMaxYEdge;
+  CGFloat length = vertical ? NSWidth(first.frame) : NSHeight(first.frame);
+  CGFloat room = (vertical ? NSWidth(window) : NSHeight(window)) - 2 * GBPopoverScreenMargin;
+  GBPopoverPlacement p = length <= room
+      ? GBPopoverPlaceIn(anchor, body, first.side, visible, window, a, radius * scale)
+      : first;
   p.arrowPosition /= scale;
   return p;
 }

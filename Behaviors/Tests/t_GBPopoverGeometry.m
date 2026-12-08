@@ -96,13 +96,39 @@ int main(void)
       NSRect anchor = NSMakeRect(400 * sc, 300 * sc, 40 * sc, 20 * sc);
       NSRect screen = NSMakeRect(0, 0, 1000 * sc, 800 * sc);
       GBPopoverPlacement p = GBPopoverPlaceScaled(anchor, NSMakeSize(220, 70), 6, NSMaxYEdge, screen,
-                                                  kArrow, kRadius, sc);
+                                                  screen, kArrow, kRadius, sc);
       PASS(p.side == NSMaxYEdge, "scale %g: above", sc);
       PASS(fabs(NSWidth(p.frame) - 232 * sc) < 0.01 && fabs(NSHeight(p.frame) - (82 + 9) * sc) < 0.01,
            "scale %g: frame %gx%g holds content and arrow in pixels", sc, NSWidth(p.frame), NSHeight(p.frame));
       PASS(fabs(p.arrowPosition - 116) < 0.01, "scale %g: arrow at %g points, the middle", sc, p.arrowPosition);
       PASS(fabs(NSMinY(p.frame) - NSMaxY(anchor)) < 0.01, "scale %g: tip on the anchor", sc);
     }
+  }
+
+  /* Near the window's edge it slides along the chosen edge to stay inside the window; the arrow moves
+     within it to keep pointing at the anchor (window 853x511, button 60..88 x 20..36, content 300x400). */
+  {
+    const CGFloat scales[2] = {1.0, 1.5};
+    int i;
+    for (i = 0; i < 2; i++) {
+      CGFloat sc = scales[i];
+      NSRect screen = NSMakeRect(0, 0, 1600 * sc, 1000 * sc);
+      NSRect window = NSMakeRect(100 * sc, 100 * sc, 853 * sc, 511 * sc);
+      NSRect anchor = NSMakeRect(160 * sc, 120 * sc, 28 * sc, 16 * sc);
+      GBPopoverPlacement p = GBPopoverPlaceScaled(anchor, NSMakeSize(300, 400), 6, NSMaxYEdge, screen, window,
+                                                  kArrow, kRadius, sc);
+      PASS(p.side == NSMaxYEdge, "scale %g: keeps the chosen edge", sc);
+      PASS(NSMinX(p.frame) >= NSMinX(window) && NSMaxX(p.frame) <= NSMaxX(window),
+           "scale %g: inside the window along the edge: %g..%g", sc, NSMinX(p.frame), NSMaxX(p.frame));
+      PASS(fabs(NSMinX(p.frame) + p.arrowPosition * sc - NSMidX(anchor)) < 0.01,
+           "scale %g: arrow tip at the anchor's middle", sc);
+    }
+    /* A window narrower than the popover: the screen keeps it, not the window. */
+    NSRect narrow = NSMakeRect(100, 100, 200, 511);
+    GBPopoverPlacement p = GBPopoverPlaceScaled(NSMakeRect(160, 120, 28, 16), NSMakeSize(300, 400), 6,
+                                                NSMaxYEdge, kScreen, narrow, kArrow, kRadius, 1);
+    PASS(NSMinX(p.frame) >= NSMinX(kScreen) && fabs(NSMinX(p.frame) + p.arrowPosition - 174) < 0.01,
+         "a window smaller than the popover: on the screen, arrow at the anchor");
   }
 
   PASS(GBPopoverOppositeEdge(NSMinXEdge) == NSMaxXEdge && GBPopoverOppositeEdge(NSMaxYEdge) == NSMinYEdge,

@@ -348,8 +348,8 @@ static NSImage *GBPopoverShapeImage(GBPopoverRootView *view, CGFloat scale)
      in points cut the popover short. */
   CGFloat scale = [self.panel userSpaceScaleFactor];
   GBPopoverPlacement p = GBPopoverPlaceScaled(anchor, [self.contentView frame].size, inset, [self screenEdge],
-                                              [screen visibleFrame], GBPopoverArrowSize(), GBPopoverRadius(),
-                                              scale);
+                                              [screen visibleFrame], [window frame], GBPopoverArrowSize(),
+                                              GBPopoverRadius(), scale);
 
   GBPopoverRootView *root = (GBPopoverRootView *)[self.panel contentView];
   BOOL reshape = root.side != p.side || root.arrowPosition != p.arrowPosition
