@@ -11,6 +11,8 @@
 #include <dlfcn.h>
 
 #import "GBFileDialogChrome.h"
+#import "GBTheme.h"
+#import "GBThemeHooks+Sheet.h"
 #import "GBFileListing.h"
 
 /* Layout constants for the whole dialog; the bundle may not import the
@@ -35,10 +37,10 @@ static const CGFloat kOpenBottomHeight = kNameRowY;
 static const CGFloat kToolbarHeight = kTopMargin + kFieldHeight + kSpace12;
 static const CGFloat kIconSize = 16.0;
 static const CGFloat kExpandedWidth = 760.0;
+static const CGFloat kCompactWidth = 480.0;
 static const CGFloat kExpandedHeight = 440.0;
 static const CGFloat kExpandedMinWidth = 480.0;
 static const CGFloat kExpandedMinHeight = 320.0;
-static const CGFloat kCompactWidth = 480.0;
 static const CGFloat kCompactTopHeight = 37.0;
 static const CGFloat kDisclosureSize = 22.0;
 
@@ -233,6 +235,15 @@ static NSString *GBReadableSize(unsigned long long bytes)
   CGFloat _bottomHeight;
 
   NSMutableArray *_rows;
+  NSTimer *_slideTimer;
+  NSDate *_slideStart;
+  NSTimeInterval _slideDuration;
+  NSRect _slideFrom;
+  NSRect _slideTo;
+  NSSize _slideSavedContentSize;
+  CGFloat _expandedWidth;
+  NSSize _slideSavedMinSize;
+  BOOL _slideToExpanded;
   NSMutableDictionary *_icons;
   NSMutableArray *_back;
   NSMutableArray *_forward;
@@ -259,6 +270,7 @@ static NSString *GBReadableSize(unsigned long long bytes)
       _bottomView = bottomView;
       _browser = browser;
       _icons = [NSMutableDictionary dictionary];
+      _expandedWidth = kExpandedWidth;
       _back = [NSMutableArray array];
       _forward = [NSMutableArray array];
       _listing = [[GBFileListing alloc] init];
@@ -389,8 +401,14 @@ static NSString *GBReadableSize(unsigned long long bytes)
   [_history setTarget: self];
   [_history setAction: @selector(historyClicked:)];
   [_history setAutoresizingMask: NSViewMinYMargin];
+  /* Fitted to its two segments, so that each glyph sits in the middle of an
+   * equal half (a wider frame gives the extra width to the last segment). */
+  [_history sizeToFit];
+  NSRect hf = [_history frame];
+  hf.size.height = kFieldHeight;
+  [_history setFrame: hf];
   [_topView addSubview: _history];
-  x += 64 + kSpace12;
+  x = NSMaxX([_history frame]) + kSpace12;
 
   _viewMode = [[NSSegmentedControl alloc] initWithFrame: NSMakeRect(x, y, 64, kFieldHeight)];
   [_viewMode setSegmentCount: 2];
@@ -1005,8 +1023,31 @@ static NSString *GBPlaceForShortcut(NSString *key)
 
 - (void)disclosureClicked:(id)sender
 {
-  [self setExpanded: !_expanded];
+  if (_slideTimer != nil)
+    {
+      /* The button follows the layout it is moving to; ignore it until the
+       * slide has landed. */
+      [_disclosure setState: _expanded ? NSOnState : NSOffState];
+      return;
+    }
+  [self animateToExpanded: !_expanded];
   [[NSUserDefaults standardUserDefaults] setBool: _expanded forKey: kExpandedDefault];
+}
+
+/* The content size of the panel in either state.  What the panel carries
+ * besides the two strips (an accessory view) is the same in both. */
+- (NSSize)contentSizeForExpanded:(BOOL)expanded
+{
+  CGFloat extra = [[_panel contentView] frame].size.height - [_topView frame].size.height
+                  - _bottomHeight;
+  /* The save panel's name row is on top of what the open panel has. */
+  CGFloat nameRow = _bottomHeight - kOpenBottomHeight;
+  /* The expanded panel is as wide as it was last (the user may have made it
+   * wider), the compact one is narrow. */
+  NSSize size = expanded ? NSMakeSize(MAX(kExpandedMinWidth, _expandedWidth), kExpandedHeight + nameRow)
+                         : NSMakeSize(kCompactWidth, _bottomHeight + kCompactTopHeight);
+  size.height += extra;
+  return size;
 }
 
 /* The compact save panel is the name, the folder to put it in and the
@@ -1014,6 +1055,13 @@ static NSString *GBPlaceForShortcut(NSString *key)
  * top view is flexible in height, so resizing the window grows or shrinks it
  * and leaves an accessory view sitting on the buttons. */
 - (void)setExpanded:(BOOL)expanded
+{
+  [self layoutExpanded: expanded resizingWindow: YES];
+}
+
+/* With resizingWindow NO only the content is laid out for the new size; the
+ * window keeps its frame (the slide takes it there). */
+- (void)layoutExpanded:(BOOL)expanded resizingWindow:(BOOL)resizingWindow
 {
   _expanded = expanded;
   [_disclosure setState: expanded ? NSOnState : NSOffState];
@@ -1030,21 +1078,123 @@ static NSString *GBPlaceForShortcut(NSString *key)
   [_compactWhere setHidden: expanded];
   [_newFolder setHidden: !expanded || ![_panel canCreateDirectories]];
 
-  /* Content height other than the top view and the accessory view. */
+  NSSize target = [self contentSizeForExpanded: expanded];
   CGFloat extra = [[_panel contentView] frame].size.height - [_topView frame].size.height
                   - _bottomHeight;
-  /* The save panel's name row is on top of what the open panel has. */
-  CGFloat nameRow = _bottomHeight - kOpenBottomHeight;
-  NSSize target = expanded ? NSMakeSize(kExpandedWidth, kExpandedHeight + nameRow)
-                           : NSMakeSize(kCompactWidth, _bottomHeight + kCompactTopHeight);
-  target.height += extra;
-  NSSize min = expanded ? NSMakeSize(kExpandedMinWidth, kExpandedMinHeight + nameRow) : target;
+  NSSize min = expanded ? NSMakeSize(kExpandedMinWidth, kExpandedMinHeight + (_bottomHeight - kOpenBottomHeight))
+                        : target;
   min.height += expanded ? extra : 0;
+  [_panel setShowsResizeIndicator: expanded];
+  if (!resizingWindow)
+    {
+      [[_panel contentView] setFrameSize: target];
+      [_panel setMinSize: [NSWindow frameRectForContentRect: NSMakeRect(0, 0, min.width, min.height)
+                                                  styleMask: [_panel styleMask]].size];
+      return;
+    }
   [_panel setMinSize: NSMakeSize(100, 100)];
   [_panel setContentSize: target];
   [_panel setMinSize: [NSWindow frameRectForContentRect: NSMakeRect(0, 0, min.width, min.height)
                                               styleMask: [_panel styleMask]].size];
-  [_panel setShowsResizeIndicator: expanded];
+}
+
+#pragma mark - Slide between the two sizes
+
+/* The panel changes size the way a sheet comes out from under a titlebar: the
+ * top edge stays put, the bottom edge moves, and the content keeps its
+ * position relative to the bottom, so it appears to slide out (or away).
+ * Horizontally the panel only becomes broader or narrower: the left edge
+ * stays put and the content follows the right edge.  Growing, the expanded
+ * layout is made first at its final size and the window starts out small;
+ * shrinking, the window ends small and the compact layout is made last.  The
+ * theme's sheet duration is used; without one the panel changes size at
+ * once. */
+- (void)animateToExpanded:(BOOL)expanded
+{
+  id theme = GBThemeIfResponds(@selector(sheetAnimationDurationForWindow:));
+  NSTimeInterval duration = theme != nil ? [theme sheetAnimationDurationForWindow: _panel] : 0.0;
+  if (duration <= 0.0 || expanded == _expanded)
+    {
+      [self setExpanded: expanded];
+      return;
+    }
+
+  if (!expanded)
+    {
+      _expandedWidth = [[_panel contentView] frame].size.width;
+    }
+  NSRect from = [_panel frame];
+  NSSize content = [self contentSizeForExpanded: expanded];
+  NSSize size = [_panel frameRectForContentRect: NSMakeRect(0, 0, content.width, content.height)].size;
+  /* The window manager enlarges anything smaller than 100 pt; landing on that
+   * size keeps the top edge where it was. */
+  size.height = MAX(100.0, size.height);
+  size.width = MAX(100.0, size.width);
+  _slideFrom = from;
+  _slideTo = NSMakeRect(NSMinX(from), NSMaxY(from) - size.height, size.width, size.height);
+  _slideDuration = duration;
+  _slideToExpanded = expanded;
+  _slideSavedContentSize = [[_panel contentView] frame].size;
+
+  if (expanded)
+    {
+      [self layoutExpanded: YES resizingWindow: NO];
+      _slideSavedContentSize = [[_panel contentView] frame].size;
+    }
+  _slideSavedMinSize = [_panel minSize];
+  /* The top view keeps its height while the window moves its bottom edge
+   * (it is anchored to the bottom strip), and follows the width. */
+  [_topView setAutoresizingMask: NSViewWidthSizable | NSViewMaxYMargin];
+  [_panel setMinSize: NSMakeSize(1, 1)];
+  [_panel setFrame: from display: NO];
+
+  _slideStart = [NSDate date];
+  _slideTimer = [NSTimer timerWithTimeInterval: 1.0 / 60.0 target: self
+                                      selector: @selector(slideTick:) userInfo: nil repeats: YES];
+  NSString *mode;
+  for (mode in @[NSDefaultRunLoopMode, NSModalPanelRunLoopMode, NSEventTrackingRunLoopMode])
+    {
+      [[NSRunLoop currentRunLoop] addTimer: _slideTimer forMode: mode];
+    }
+}
+
+- (void)slideTick:(NSTimer *)timer
+{
+  double t = -[_slideStart timeIntervalSinceNow] / _slideDuration;
+  if (t >= 1.0)
+    {
+      [self finishSlide];
+      return;
+    }
+  /* Ease out: fast start, gentle landing. */
+  t = 1.0 - (1.0 - t) * (1.0 - t);
+  NSRect frame = _slideFrom;
+  frame.size.width = floor(NSWidth(_slideFrom) + (NSWidth(_slideTo) - NSWidth(_slideFrom)) * t);
+  frame.size.height = floor(NSHeight(_slideFrom) + (NSHeight(_slideTo) - NSHeight(_slideFrom)) * t);
+  frame.origin.y = NSMaxY(_slideFrom) - frame.size.height;
+  [_panel setFrame: frame display: YES];
+}
+
+- (void)finishSlide
+{
+  [_slideTimer invalidate];
+  _slideTimer = nil;
+  _slideStart = nil;
+  [_panel setFrame: _slideTo display: NO];
+  [_panel setMinSize: _slideSavedMinSize];
+  [_topView setAutoresizingMask: NSViewWidthSizable | NSViewHeightSizable];
+  /* Shrinking, the top view still has the expanded height: it follows the
+   * difference now that the window has reached its final size. */
+  NSSize now = [[_panel contentView] frame].size;
+  if (now.height != _slideSavedContentSize.height)
+    {
+      [[_panel contentView] resizeSubviewsWithOldSize: NSMakeSize(now.width, _slideSavedContentSize.height)];
+    }
+  if (!_slideToExpanded)
+    {
+      [self setExpanded: NO];
+    }
+  [_panel display];
 }
 
 #pragma mark - Actions
