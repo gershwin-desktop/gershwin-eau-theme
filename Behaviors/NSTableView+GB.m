@@ -68,14 +68,6 @@ static void GBSwizzle(Class cls, SEL original, SEL swizzled)
 {
   Class cls = [NSTableView class];
 
-  /* A libs-gui with the style implemented (gnustep/libs-gui#982, carried as
-   * tableview-column-autoresizing-style.patch) fits the columns itself; the
-   * swizzled accessors would hide its ivar from it. */
-  if ([cls instancesRespondToSelector: @selector(_resizeColumnsToFitWidth:)])
-    {
-      return;
-    }
-
   GBSwizzle(cls, @selector(setColumnAutoresizingStyle:),
             @selector(gb_setColumnAutoresizingStyle:));
   GBSwizzle(cls, @selector(columnAutoresizingStyle),
@@ -89,6 +81,10 @@ static void GBSwizzle(Class cls, SEL original, SEL swizzled)
 {
   objc_setAssociatedObject(self, &GBStyleKey, [NSNumber numberWithInteger: style],
                            OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  /* A libs-gui that implements the style (gnustep/libs-gui#982) keeps it in
+   * its own ivar and fits the columns it names; this still covers the tables
+   * whose app chose no style, which that libs-gui leaves alone. */
+  [self gb_setColumnAutoresizingStyle: style];
   [self gb_fillClipView];
 }
 

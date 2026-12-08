@@ -11,6 +11,7 @@
  * -GSTheme GNUstep so the Eau theme bundle is not loaded on top. */
 
 #import <AppKit/AppKit.h>
+#import <objc/runtime.h>
 #import "Testing.h"
 
 @interface Rows : NSObject
@@ -125,6 +126,16 @@ int main(void)
     [[[fixed tableColumns] lastObject] setWidth: 60.0];
     PASS([fixed columnAutoresizingStyle] == NSTableViewNoColumnAutoresizing, "the style set is kept");
     PASS(gap(fixed) > 100.0, "no autoresizing: the app's widths stay");
+    /* A libs-gui that implements the style (gnustep/libs-gui#982) must get it too, in its own ivar. */
+    Ivar styleIvar = class_getInstanceVariable([NSTableView class], "_columnAutoresizingStyle");
+    if (styleIvar != NULL)
+      {
+        NSUInteger *ivarStyle = (NSUInteger *)((char *)fixed + ivar_getOffset(styleIvar));
+        PASS(*ivarStyle == NSTableViewNoColumnAutoresizing, "libs-gui's own style ivar is set as well");
+        [fixed setColumnAutoresizingStyle: NSTableViewUniformColumnAutoresizingStyle];
+        PASS(*ivarStyle == NSTableViewUniformColumnAutoresizingStyle, "and follows a change");
+        [fixed setColumnAutoresizingStyle: NSTableViewNoColumnAutoresizing];
+      }
 
     NSTableView *wide = tableIn(scroll, few, 300.0);
     PASS(NSWidth([wide frame]) > 800.0, "wider than the view: it keeps scrolling sideways");
@@ -154,6 +165,18 @@ int main(void)
     [capped tile];
     PASS([[[capped tableColumns] lastObject] width] <= 100.0, "a column's maximum width holds");
   END_SET("left alone")
+
+  START_SET("sized before it is placed")
+    /* As Workspace's sidebar: the column sized from the table's own frame, then the table put in the scroll view. */
+    NSScrollView *scroll = [[[NSScrollView alloc] initWithFrame: NSMakeRect(0, 0, 451.0 / 1.25, 300)] autorelease];
+    [scroll setHasVerticalScroller: YES];
+    NSTableView *early = [[[NSTableView alloc] initWithFrame: NSMakeRect(0, 0, 300, 100)] autorelease];
+    [early addTableColumn: column(@"only", 296.0)];
+    [early setDataSource: few];
+    [scroll setDocumentView: early];
+    PASS(fabs(gap(early)) < 0.01, "a table whose columns were sized before it went into the scroll view fills it (gap %.3f)",
+         gap(early));
+  END_SET("sized before it is placed")
 
   START_SET("styles the app chose")
     NSScrollView *scroll = [[[NSScrollView alloc] initWithFrame: NSMakeRect(0, 0, 451.0 / 1.5, 300)] autorelease];
