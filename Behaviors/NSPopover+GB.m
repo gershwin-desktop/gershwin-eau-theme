@@ -33,6 +33,7 @@
 #import <GNUstepGUI/GSDisplayServer.h>
 #import <objc/runtime.h>
 
+#import "GBMenuClient.h"
 #import "GBPopover.h"
 #import "GBPopoverGeometry.h"
 #import "GBPopoverOutline.h"
@@ -430,6 +431,14 @@ static NSImage *GBPopoverShapeImage(GBPopoverRootView *view, CGFloat scale)
   }
 }
 
+/* A press in Menu.app's menu bar is an outside click this app never sees. */
+- (void)menuBarBeganTracking:(NSNotification *)note
+{
+  if ([self.popover behavior] == NSPopoverBehaviorTransient) {
+    [self.popover performClose:nil];
+  }
+}
+
 - (void)startObserving
 {
   NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
@@ -458,6 +467,10 @@ static NSImage *GBPopoverShapeImage(GBPopoverRootView *view, CGFloat scale)
          selector:@selector(applicationResignedActive:)
              name:NSApplicationDidResignActiveNotification
            object:NSApp];
+  [nc addObserver:self
+         selector:@selector(menuBarBeganTracking:)
+             name:GBMenuBarDidBeginTrackingNotification
+           object:nil];
 }
 
 - (void)stopObserving

@@ -17,7 +17,15 @@
 - (oneway void)requestApplicationMenuUpdate;
 // Sync pull of submenus that are filled when used; nil because AppKit menus are not.
 - (bycopy id)refreshedMenuDataForWindow:(NSNumber *)windowId;
+// Async notice: the user pressed the menu bar, which lives in Menu.app.
+- (oneway void)menuBarDidBeginTracking;
 @end
+
+/* Posted on the main thread (object nil) when the user presses Menu.app's menu
+ * bar.  That press is a click outside every window of this app that neither
+ * reaches it nor makes it resign key or active, so whatever an outside click
+ * dismisses has to listen for this as well. */
+extern NSString *const GBMenuBarDidBeginTrackingNotification;
 
 @protocol GSGNUstepMenuServer <NSObject>
 - (oneway void)updateMenuForWindow:(bycopy NSNumber *)windowId

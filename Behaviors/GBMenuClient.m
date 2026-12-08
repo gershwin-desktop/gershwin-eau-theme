@@ -20,6 +20,8 @@
 
 static NSString *const GBMenuServerName = @"io.github.gershwin-desktop.MenuServer";
 static NSString *const GBMenuClientNamePrefix = @"io.github.gershwin-desktop.MenuClient";
+
+NSString *const GBMenuBarDidBeginTrackingNotification = @"GBMenuBarDidBeginTrackingNotification";
 static BOOL gForceExternalMenuByEnv = NO;
 static BOOL gPendingMenuUpdate = NO;
 static NSWindow *gPendingMenuWindow = nil;
@@ -657,6 +659,26 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
     }
 
   [self _pushApplicationMenu];
+}
+
+- (oneway void)menuBarDidBeginTracking
+{
+  /* Observers touch windows, so post on the main thread.  Not through
+     dispatch_get_main_queue(): GNUstep's run loop drains it only when some
+     other event wakes it, which can be long after the press. */
+  if (![NSThread isMainThread])
+    {
+      [self performSelectorOnMainThread: _cmd
+                             withObject: nil
+                          waitUntilDone: NO
+                                  modes: @[NSDefaultRunLoopMode,
+                                           NSEventTrackingRunLoopMode,
+                                           NSModalPanelRunLoopMode]];
+      return;
+    }
+  [[NSNotificationCenter defaultCenter]
+    postNotificationName: GBMenuBarDidBeginTrackingNotification
+                  object: nil];
 }
 
 #pragma mark - Menu state push
