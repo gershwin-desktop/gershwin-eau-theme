@@ -186,35 +186,49 @@ NSString * const kEauIsDefaultButton = @"kEauIsDefaultButton";
       return;
     }
 
-  NSColor *clear = [NSColor colorWithCalibratedWhite: 0.0 alpha: 0.0];
-  NSColor *rim = [NSColor colorWithCalibratedWhite: 0.0 alpha: 0.26];
-  NSGradient *sphere = [[NSGradient alloc] initWithColorsAndLocations:
-    clear, 0.0, clear, 0.35, rim, 1.0, nil];
-  /* The shade must be gone where the cap meets the straight middle, or a
-     seam shows there: it is faded out toward the inner edge of the cap. */
-  NSGradient *fadeOut = [[NSGradient alloc] initWithStartingColor:
-                             [NSColor colorWithCalibratedWhite: 0.0 alpha: 1.0]
-                                                      endingColor:
-                             [NSColor colorWithCalibratedWhite: 0.0 alpha: 0.0]];
   CGFloat capWidth = radius;
   CGFloat height = NSHeight(frame);
-
   NSSize capSize = NSMakeSize(capWidth, height);
-  NSImage *mask = [[NSImage alloc] initWithSize: capSize];
-  [mask lockFocus];
-  [fadeOut drawInRect: NSMakeRect(0, 0, capWidth, height) angle: 0];
-  [mask unlockFocus];
 
-  NSImage *leftCap = [[NSImage alloc] initWithSize: capSize];
-  [leftCap lockFocus];
-  /* In the image, up is +y; drawing it with respectFlipped keeps it up. */
-  NSPoint center = NSMakePoint(capWidth, height / 2.0 + radius * 0.15);
-  [sphere drawFromCenter: center radius: 0
-                toCenter: center radius: radius * 1.15
-                 options: 0];
-  [mask drawInRect: NSMakeRect(0, 0, capWidth, height) fromRect: NSZeroRect
-         operation: NSCompositeDestinationIn fraction: 1.0];
-  [leftCap unlockFocus];
+  /* The cap is the same for every button of a size, and the pulsing default
+     button redraws it thirty times a second, so it is rendered once. */
+  static NSMutableDictionary *capCache;
+  NSString *capKey = [NSString stringWithFormat: @"%.2f/%.2f", capWidth, height];
+  NSImage *leftCap = [capCache objectForKey: capKey];
+
+  if (leftCap == nil)
+    {
+      NSColor *clear = [NSColor colorWithCalibratedWhite: 0.0 alpha: 0.0];
+      NSColor *rim = [NSColor colorWithCalibratedWhite: 0.0 alpha: 0.26];
+      NSGradient *sphere = [[NSGradient alloc] initWithColorsAndLocations:
+        clear, 0.0, clear, 0.35, rim, 1.0, nil];
+      /* The shade must be gone where the cap meets the straight middle, or a
+         seam shows there: it is faded out toward the inner edge of the cap. */
+      NSGradient *fadeOut = [[NSGradient alloc] initWithStartingColor:
+                                 [NSColor colorWithCalibratedWhite: 0.0 alpha: 1.0]
+                                                          endingColor:
+                                 [NSColor colorWithCalibratedWhite: 0.0 alpha: 0.0]];
+      NSImage *mask = [[NSImage alloc] initWithSize: capSize];
+      [mask lockFocus];
+      [fadeOut drawInRect: NSMakeRect(0, 0, capWidth, height) angle: 0];
+      [mask unlockFocus];
+
+      leftCap = [[NSImage alloc] initWithSize: capSize];
+      [leftCap lockFocus];
+      /* In the image, up is +y; drawing it with respectFlipped keeps it up. */
+      NSPoint center = NSMakePoint(capWidth, height / 2.0 + radius * 0.15);
+      [sphere drawFromCenter: center radius: 0
+                    toCenter: center radius: radius * 1.15
+                     options: 0];
+      [mask drawInRect: NSMakeRect(0, 0, capWidth, height) fromRect: NSZeroRect
+             operation: NSCompositeDestinationIn fraction: 1.0];
+      [leftCap unlockFocus];
+      if (capCache == nil)
+        {
+          capCache = [NSMutableDictionary new];
+        }
+      [capCache setObject: leftCap forKey: capKey];
+    }
 
   [NSGraphicsContext saveGraphicsState];
   [path addClip];
