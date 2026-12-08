@@ -89,3 +89,15 @@ GBPopoverPlacement GBPopoverPlace(NSRect anchor, NSSize body, NSRectEdge preferr
                                    length - radius - arrow.width / 2);
   return p;
 }
+
+GBPopoverPlacement GBPopoverPlaceScaled(NSRect anchor, NSSize content, CGFloat inset,
+                                        NSRectEdge preferredSide, NSRect visible, NSSize arrow,
+                                        CGFloat radius, CGFloat scale)
+{
+  NSSize body = NSMakeSize((content.width + 2 * inset) * scale, (content.height + 2 * inset) * scale);
+  GBPopoverPlacement p = GBPopoverPlace(anchor, body, preferredSide, visible,
+                                        NSMakeSize(arrow.width * scale, arrow.height * scale),
+                                        radius * scale);
+  p.arrowPosition /= scale;
+  return p;
+}

@@ -13,7 +13,7 @@ BOOL GBIsPopoverWindow(NSWindow *window);
  * down); nil for any other window. */
 NSData *GBPopoverShapePathOfWindow(NSWindow *window);
 
-/* The same outline for a frame of size whose arrow sits on the edge facing
+/* The same outline for a window of size (points) whose arrow sits on the edge facing
  * side's anchor at arrowPosition (GBPopoverGeometry.h), at scale pixels per
  * point. */
 NSData *GBPopoverShapePath(NSSize size, NSRectEdge side, CGFloat arrowPosition, CGFloat scale);

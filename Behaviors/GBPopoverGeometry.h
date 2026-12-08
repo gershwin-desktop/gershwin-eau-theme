@@ -36,6 +36,14 @@ typedef struct {
 GBPopoverPlacement GBPopoverPlace(NSRect anchor, NSSize body, NSRectEdge preferredSide,
                                   NSRect visible, NSSize arrow, CGFloat radius);
 
+/* The same for a window at scale device pixels per point: screen rects
+ * (anchor, visible) and the returned frame are device pixels, as GNUstep's
+ * window frames are, while the content, inset, arrow and radius are points,
+ * as views are.  The returned arrowPosition is in points, for the view. */
+GBPopoverPlacement GBPopoverPlaceScaled(NSRect anchor, NSSize content, CGFloat inset,
+                                        NSRectEdge preferredSide, NSRect visible, NSSize arrow,
+                                        CGFloat radius, CGFloat scale);
+
 /* The edge opposite to edge. */
 NSRectEdge GBPopoverOppositeEdge(NSRectEdge edge);
 

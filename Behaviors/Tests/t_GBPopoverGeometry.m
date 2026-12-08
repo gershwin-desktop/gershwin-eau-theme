@@ -5,6 +5,7 @@
  */
 #import <Foundation/Foundation.h>
 #import "Testing.h"
+#include <math.h>
 #include "../GBPopoverGeometry.m"
 
 static const NSRect kScreen = {{0, 0}, {1000, 800}};
@@ -83,6 +84,25 @@ int main(void)
     NSRect anchor = NSMakeRect(400, 380, 40, 20);
     GBPopoverPlacement p = GBPopoverPlace(anchor, huge, NSMaxYEdge, kScreen, kArrow, kRadius);
     PASS(p.side == NSMaxYEdge, "the preferred side when nothing fits");
+  }
+
+  /* Scaled: the frame in device pixels holds the content in points times the scale; the arrow position
+     comes back in points. At 1.5 the popover was cut short when this mixed the units. */
+  {
+    const CGFloat scales[3] = {1.0, 1.25, 1.5};
+    int i;
+    for (i = 0; i < 3; i++) {
+      CGFloat sc = scales[i];
+      NSRect anchor = NSMakeRect(400 * sc, 300 * sc, 40 * sc, 20 * sc);
+      NSRect screen = NSMakeRect(0, 0, 1000 * sc, 800 * sc);
+      GBPopoverPlacement p = GBPopoverPlaceScaled(anchor, NSMakeSize(220, 70), 6, NSMaxYEdge, screen,
+                                                  kArrow, kRadius, sc);
+      PASS(p.side == NSMaxYEdge, "scale %g: above", sc);
+      PASS(fabs(NSWidth(p.frame) - 232 * sc) < 0.01 && fabs(NSHeight(p.frame) - (82 + 9) * sc) < 0.01,
+           "scale %g: frame %gx%g holds content and arrow in pixels", sc, NSWidth(p.frame), NSHeight(p.frame));
+      PASS(fabs(p.arrowPosition - 116) < 0.01, "scale %g: arrow at %g points, the middle", sc, p.arrowPosition);
+      PASS(fabs(NSMinY(p.frame) - NSMaxY(anchor)) < 0.01, "scale %g: tip on the anchor", sc);
+    }
   }
 
   PASS(GBPopoverOppositeEdge(NSMinXEdge) == NSMaxXEdge && GBPopoverOppositeEdge(NSMaxYEdge) == NSMinYEdge,

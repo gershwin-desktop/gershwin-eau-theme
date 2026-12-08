@@ -234,8 +234,8 @@ NSData *GBPopoverShapePathOfWindow(NSWindow *window)
     return nil;
   }
   GBPopoverRootView *root = (GBPopoverRootView *)[window contentView];
-  return GBPopoverShapePath([window frame].size, root.side, root.arrowPosition,
-                            [window userSpaceScaleFactor]);
+  /* The outline is drawn in the view's points; the frame is device pixels. */
+  return GBPopoverShapePath([root bounds].size, root.side, root.arrowPosition, [window userSpaceScaleFactor]);
 }
 
 /* ----------------------------------------------------------------- state -- */
@@ -344,11 +344,12 @@ static NSImage *GBPopoverShapeImage(GBPopoverRootView *view, CGFloat scale)
   NSRect anchor = [window convertRectToScreen:inWindow];
   NSScreen *screen = [window screen] ? [window screen] : [NSScreen mainScreen];
   CGFloat inset = GBPopoverInset();
-  NSSize content = [self.contentView frame].size;
-  NSSize body = NSMakeSize(content.width + 2 * inset, content.height + 2 * inset);
-  NSSize arrow = GBPopoverArrowSize();
-  GBPopoverPlacement p = GBPopoverPlace(anchor, body, [self screenEdge], [screen visibleFrame], arrow,
-                                        GBPopoverRadius());
+  /* Window frames are device pixels, views are points: at a scale of 1.5 a frame sized from the content
+     in points cut the popover short. */
+  CGFloat scale = [self.panel userSpaceScaleFactor];
+  GBPopoverPlacement p = GBPopoverPlaceScaled(anchor, [self.contentView frame].size, inset, [self screenEdge],
+                                              [screen visibleFrame], GBPopoverArrowSize(), GBPopoverRadius(),
+                                              scale);
 
   GBPopoverRootView *root = (GBPopoverRootView *)[self.panel contentView];
   BOOL reshape = root.side != p.side || root.arrowPosition != p.arrowPosition
@@ -358,8 +359,8 @@ static NSImage *GBPopoverShapeImage(GBPopoverRootView *view, CGFloat scale)
   if (reshape && [self.panel isVisible]) {
     /* Before the new frame: the window manager reads the outline again with the configure request. */
     GBSetShapePathOfWindow(self.panel,
-                           GBPopoverShapePath(p.frame.size, p.side, p.arrowPosition,
-                                              [self.panel userSpaceScaleFactor]));
+                           GBPopoverShapePath(NSMakeSize(NSWidth(p.frame) / scale, NSHeight(p.frame) / scale),
+                                              p.side, p.arrowPosition, scale));
   }
   [self.panel setFrame:p.frame display:NO];
   NSRect bodyRect = [root bodyRect];
