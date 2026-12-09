@@ -182,7 +182,7 @@ int main(void)
        "new state of the item is pushed to Menu.app");
 
   /* The same item chosen in Menu.app: the state must follow there too. */
-  ASSIGN(server->lastStates, nil);
+  DESTROY(server->lastStates);
   [client activateMenuItemAtPath: @[E, @4] forWindow: wid];
   spin();
   PASS(!view->mode, "item chosen in Menu.app reached the first responder");
