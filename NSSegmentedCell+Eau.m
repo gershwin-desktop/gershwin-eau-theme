@@ -1,4 +1,5 @@
 #include "Eau.h"
+#import "EauInsetGlyph.h"
 #import <objc/runtime.h>
 
 // @interface NSSegmentedCell(EauTheme)
@@ -89,12 +90,27 @@ static void EauDimDisabledSegments(NSSegmentedCell *xself, NSRect cellFrame,
       if (controlEnabled == NO || [xself isEnabledForSegment: i] == NO)
         {
           NSImage *image = [xself imageForSegment: i];
+          BOOL selected = [xself isSelectedForSegment: i];
+          CGFloat fraction = 0.35;
 
+          /* A selected segment keeps its inset so the choice stays
+             visible; its glyph stays white, only fainter. */
+          if (selected && image != nil)
+            {
+              NSImage *inset = EauInsetImage(image);
+
+              if (inset != image)
+                {
+                  image = inset;
+                  fraction = EAU_INSET_GLYPH_DISABLED_FRACTION;
+                }
+            }
           [[GSTheme theme] drawSegmentedControlSegment: xself
                                              withFrame: frame
                                                 inView: controlView
                                                  style: [xself segmentStyle]
-                                                 state: GSThemeDisabledState
+                                                 state: (selected ? GSThemeSelectedState
+                                                                  : GSThemeDisabledState)
                                            roundedLeft: (i == 0)
                                           roundedRight: (i == count - 1)];
           if (image != nil)
@@ -107,7 +123,7 @@ static void EauDimDisabledSegments(NSSegmentedCell *xself, NSRect cellFrame,
               [image drawInRect: [controlView centerScanRect: dest]
                        fromRect: NSZeroRect
                       operation: NSCompositeSourceOver
-                       fraction: 0.35];
+                       fraction: fraction];
             }
         }
 
@@ -186,9 +202,28 @@ static NSInteger EauSegmentBeingDrawn = -1;
 
 - (void) EAU_drawSegment: (NSInteger)segment inFrame: (NSRect)frame withView: (NSView *)view
 {
+  NSImage *image = nil;
+  NSImage *inset = nil;
+
+  /* The selected segment's glyph goes white on the dark inset.  libs-gui
+     draws the image itself, so hand it the white copy for this one draw;
+     -setImage:forSegment: does not mark the control for display. */
+  if (EauThemeIsActive() && [self isSelectedForSegment: segment])
+    {
+      image = [self imageForSegment: segment];
+      inset = EauInsetImage(image);
+    }
+  if (inset != image)
+    {
+      [self setImage: inset forSegment: segment];
+    }
   EauSegmentBeingDrawn = segment;
   [self EAU_drawSegment: segment inFrame: frame withView: view];
   EauSegmentBeingDrawn = -1;
+  if (inset != image)
+    {
+      [self setImage: image forSegment: segment];
+    }
 }
 
 - (void) EAU_drawText: (NSString *)string inFrame: (NSRect)frame
