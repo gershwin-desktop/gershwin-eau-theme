@@ -31,10 +31,6 @@
 - (void)setAttachedSheet:(id)sheet;
 @end
 
-@interface NSWindow (GBSheetStyle)
-- (NSRect)gb_sheetSetStyleMask:(NSUInteger)mask;
-@end
-
 @interface GBSheetSession : NSObject {
 @public
   NSWindow *sheet;

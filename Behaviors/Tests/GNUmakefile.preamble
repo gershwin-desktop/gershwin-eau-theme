@@ -55,3 +55,7 @@ t_GBFileListing_TOOL_LIBS += -lgnustep-base
 t_GBTableColumnFill_OBJC_FILES += ../NSTableView+GB.m
 t_GBTableColumnFill_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 ../NSTableView+GB.m_FILE_FLAGS += -fobjc-arc
+
+# The panels are used from the built GershwinBehaviors bundle, which the test
+# loads at run time; only AppKit is linked.
+t_GBFilePanelClose_TOOL_LIBS += -lgnustep-gui -lgnustep-base

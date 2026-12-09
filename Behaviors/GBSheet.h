@@ -16,6 +16,13 @@
 - (NSArray *)sheets;
 @end
 
+/* Gives a window another style mask with the decoration, the window
+ * manager's hints and protocols to match (libs-gui has no -setStyleMask:);
+ * the content rect stays put.  Returns the new frame. */
+@interface NSWindow (GBSheetStyle)
+- (NSRect)gb_sheetSetStyleMask:(NSUInteger)mask;
+@end
+
 /* User default; NO restores the libs-gui app-modal behaviour. */
 #define GBWindowModalSheetsDefault @"GBWindowModalSheets"
 

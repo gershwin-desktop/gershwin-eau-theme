@@ -9,6 +9,7 @@
 #import <objc/runtime.h>
 
 #import "GBFileDialogChrome.h"
+#import "GBSheet.h"
 
 /* The stock panels keep what matters: OK validation, delegate calls, the
  * overwrite and extension alerts, the browser as the model of the current
@@ -80,6 +81,7 @@
 
 @interface NSSavePanel (GBFileDialogHost) <GBFileDialogHost>
 - (GBFileDialogChrome *)gbMakeChrome;
+- (void)gbCloseAsCancel:(id)sender;
 @end
 
 @implementation NSSavePanel (GBFileDialogHost)
@@ -137,6 +139,10 @@
 
 - (GBFileDialogChrome *)gbMakeChrome
 {
+  /* libs-gui makes the panel without a close button, yet the window manager
+   * still offers to close it; a closable panel gets WM_DELETE_WINDOW and the
+   * title bar button, and -gbCloseAsCancel: gives both a meaning. */
+  [self gb_sheetSetStyleMask: [self styleMask] | NSClosableWindowMask];
   [self gbReplaceNameForm];
   return [[GBFileDialogChrome alloc] initWithPanel: self
                                                host: self
@@ -145,6 +151,20 @@
                                             browser: _browser
                                                form: _form
                                            okButton: _okButton];
+}
+
+/* Closing the panel from its title bar or the window manager must end the
+ * modal session or sheet like Cancel does; a plain close would leave the
+ * caller's modal loop running behind a panel that is gone. */
+- (void)gbCloseAsCancel:(id)sender
+{
+  /* Same rule as any window with a sheet on it: the sheet answers first. */
+  if (GBSheetActiveSheetOf(self) != nil)
+    {
+      NSBeep();
+      return;
+    }
+  [self cancel: sender];
 }
 
 @end
@@ -208,6 +228,11 @@
   [_chrome directoryDidChange];
 }
 
+- (void)performClose:(id)sender
+{
+  [self gbCloseAsCancel: sender];
+}
+
 @end
 
 @interface GBOpenPanel : NSOpenPanel
@@ -267,6 +292,11 @@
 {
   [super setDirectory: path];
   [_chrome directoryDidChange];
+}
+
+- (void)performClose:(id)sender
+{
+  [self gbCloseAsCancel: sender];
 }
 
 @end
