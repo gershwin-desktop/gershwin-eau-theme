@@ -41,7 +41,8 @@
 }
 @end
 
-/* Stands in for Menu.app and keeps the last enabled/state push. */
+/* Stands in for the link to Menu.app (GBMenuServerLink) and keeps the last
+ * enabled/state push of the window's menu. */
 @interface FRServer : NSObject
 {
 @public
@@ -50,14 +51,17 @@
 @end
 
 @implementation FRServer
-- (oneway void) updateMenuEnabledStatesForWindow: (NSNumber *)windowId
-                                        menuData: (NSDictionary *)menuData
-                                      clientName: (NSString *)clientName
+- (void) updateStates: (NSDictionary *)menuData forWindow: (NSNumber *)windowId
 {
   ASSIGN(lastStates, menuData);
 }
-- (oneway void) updateApplicationMenuEnabledStates: (NSDictionary *)menuData
-                                        clientName: (NSString *)clientName
+- (void) updateApplicationStates: (NSDictionary *)menuData
+{
+}
+- (void) updateMenu: (NSDictionary *)menuData forWindow: (NSNumber *)windowId
+{
+}
+- (void) updateApplicationMenu: (NSDictionary *)menuData
 {
 }
 @end
@@ -152,7 +156,7 @@ int main(void)
   /* A shortcut changes what validateMenuItem: reports; Menu.app must get
      the new state without the window losing and regaining key. */
   FRServer *server = [FRServer new];
-  [client setValue: server forKey: @"menuServerProxy"];
+  [client setValue: server forKey: @"serverLink"];
   [[NSNotificationCenter defaultCenter]
     addObserver: client
        selector: @selector(menuDidSendAction:)
@@ -188,7 +192,7 @@ int main(void)
        && [[[[pushed objectForKey: @"items"] objectAtIndex: 4]
               objectForKey: @"state"] integerValue] == NSOffState,
        "new state of an item chosen in Menu.app is pushed to Menu.app");
-  [client setValue: nil forKey: @"menuServerProxy"];
+  [client setValue: nil forKey: @"serverLink"];
 
   /* Clicking Menu.app may take the key window away from the app; the main
      window still holds the responder chain AppKit falls back to. */

@@ -36,9 +36,10 @@ ADDITIONAL_OBJCFLAGS += -Wno-deprecated
 
 # The whole menu client, built with ARC like the bundle; the test never sends
 # it -init, so it does not register with a running Menu.app.
-t_GBMenuFirstResponder_OBJC_FILES += ../GBMenuClient.m ../GBMenuRelaunchManager.m ../GBMenuIndexPath.m
+t_GBMenuFirstResponder_OBJC_FILES += ../GBMenuClient.m ../GBMenuServerLink.m ../GBMenuRelaunchManager.m ../GBMenuIndexPath.m
 t_GBMenuFirstResponder_TOOL_LIBS += -lgnustep-gui -lgnustep-base -ldispatch
 ../GBMenuClient.m_FILE_FLAGS += -fobjc-arc
+../GBMenuServerLink.m_FILE_FLAGS += -fobjc-arc
 
 # The wheel helpers, built with ARC like the bundle.
 t_GBWheelLink_OBJC_FILES += ../GBWheelLink.m
