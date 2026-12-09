@@ -317,6 +317,29 @@ void GBSetShapePathOfWindow(NSWindow *window, NSData *path)
     }
 }
 
+/* The window manager attaches a drawer to the window its WM_TRANSIENT_FOR
+ * names.  libs-gui sets that hint only when the drawer's window is made,
+ * which NSDrawer does when the drawer is made: a drawer made before its
+ * parent has an X window of its own (a deferred window not yet shown) is
+ * left transient for the root window, and the WM keeps it as a free window
+ * that neither follows nor wobbles with its parent.  So the hint is set
+ * again from the parent on every order-in. */
+static void GBSetTransientForParent(GSDisplayServer *server, Display *dpy, Window xwin, NSWindow *window)
+{
+  NSWindow *parent = [window parentWindow];
+  Window xparent;
+
+  if (parent == nil || [parent windowNumber] <= 0)
+    {
+      return;
+    }
+  xparent = (Window)(uintptr_t)[server windowDevice: [parent windowNumber]];
+  if (xparent != 0)
+    {
+      XSetTransientForHint(dpy, xwin, xparent);
+    }
+}
+
 static void GBMarkAttachedWindow(GSDisplayServer *server, int win)
 {
   NSWindow *window = GSWindowWithNumber(win);
@@ -336,6 +359,10 @@ static void GBMarkAttachedWindow(GSDisplayServer *server, int win)
       if (role == GBWindowRoleDrawer || role == GBWindowRolePopover)
         {
           GBSetShapePath(dpy, xwin, window);
+        }
+      if (role == GBWindowRoleDrawer)
+        {
+          GBSetTransientForParent(server, dpy, xwin, window);
         }
     }
   else
