@@ -694,6 +694,13 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
   NSWindow *keyWindow = [NSApp keyWindow];
   NSNumber *windowId = keyWindow ? [self _windowIdentifierForWindow:keyWindow] : nil;
 
+  /* Choosing an item in Menu.app can leave the application without a key
+     window; the menu bar still shows the menu of the window it acted for. */
+  if (windowId == nil)
+    {
+      windowId = lastActionWindowId;
+    }
+
   if (windowId != nil)
     {
       windowMenu = [menuByWindowId objectForKey:windowId];
@@ -735,6 +742,23 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
 // _autoenableItem: on items in visible menus (via _updateSubmenu); hidden
 // submenus keep stale enabled states.  This helper ensures every item in the
 // tree gets fresh validation before we push states to Menu.app.
+/* Pushes the states once the action that changed them has run.  Not through
+   dispatch_get_main_queue(): GNUstep's run loop drains it only when some
+   other event wakes it, so Paste stayed disabled after a Copy chosen in the
+   menu bar until the pointer moved.  Requests made in one pass of the run
+   loop are pushed once.  Called on the main thread. */
+- (void)_schedulePushMenuEnabledStates
+{
+  [NSObject cancelPreviousPerformRequestsWithTarget:self
+                                           selector:@selector(_pushMenuEnabledStates)
+                                             object:nil];
+  [self performSelector:@selector(_pushMenuEnabledStates)
+             withObject:nil
+             afterDelay:0
+                inModes:@[NSDefaultRunLoopMode, NSEventTrackingRunLoopMode,
+                          NSModalPanelRunLoopMode]];
+}
+
 - (void)_recursiveMenuUpdate:(NSMenu *)menu
 {
   if (!menu) return;
@@ -756,9 +780,7 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
 - (void)menuDidSendAction:(NSNotification *)note
 {
   (void)note;
-  dispatch_async(dispatch_get_main_queue(), ^{
-    [self _pushMenuEnabledStates];
-  });
+  [self _schedulePushMenuEnabledStates];
 }
 
 // NSMenuDidEndTrackingNotification - fired after any menu tracking session
@@ -767,9 +789,7 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
 - (void)menuDidEndTracking:(NSNotification *)note
 {
   (void)note;
-  dispatch_async(dispatch_get_main_queue(), ^{
-    [self _pushMenuEnabledStates];
-  });
+  [self _schedulePushMenuEnabledStates];
 }
 
 - (void) setMenu:(NSMenu*)m forWindow:(NSWindow*)w
@@ -882,6 +902,7 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
     }
 
   NSMenuItem *menuItem = GBMenuItemForIndexPath(menu, indexPath);
+  lastActionWindowId = windowId;
   if (menuItem == nil)
     {
       NSLog(@"GBMenuClient: dropping menu action: no item at %@ in the menu of window %@", indexPath, windowId);
@@ -911,9 +932,7 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
   [NSApp sendAction:action to:target from:menuItem];
 
   /* -sendAction:to:from: posts no NSMenuDidSendActionNotification. */
-  dispatch_async(dispatch_get_main_queue(), ^{
-    [self _pushMenuEnabledStates];
-  });
+  [self _schedulePushMenuEnabledStates];
 }
 
 - (bycopy id)refreshedMenuDataForWindow:(NSNumber *)windowId

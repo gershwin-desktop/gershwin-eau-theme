@@ -60,6 +60,9 @@ extern NSString *const GBMenuBarDidBeginTrackingNotification;
   GBMenuServerLink *serverLink;
   BOOL menuServerAvailable;
   NSTimer *menuClientVerifyTimer;
+  /* The window Menu.app last sent an action for: the one whose menu it
+     shows, also while the application has no key window. */
+  NSNumber *lastActionWindowId;
 }
 
 + (GBMenuClient *)sharedClient;
