@@ -27,7 +27,8 @@ env:
   # behaviour of whichever checkout.sh we happen to have cloned.
   # For main, master, or any other branch this is empty, which is identical to
   # not setting it at all -- those builds behave exactly as they did before.
-  BRANCH: ${{ (github.ref_name == 'dev' || github.head_ref == 'dev' || github.base_ref == 'dev') && 'dev' || '' }}
+  # A branch named dev-<something> is work made from dev and is built the same.
+  BRANCH: ${{ (github.ref_name == 'dev' || startsWith(github.ref_name, 'dev-') || github.head_ref == 'dev' || startsWith(github.head_ref, 'dev-') || github.base_ref == 'dev') && 'dev' || '' }}
 
   SKIP_REPOS: >-
     gershwin-workspace
