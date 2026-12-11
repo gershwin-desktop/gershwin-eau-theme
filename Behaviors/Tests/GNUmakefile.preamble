@@ -57,6 +57,41 @@ t_GBTableColumnFill_OBJC_FILES += ../NSTableView+GB.m
 t_GBTableColumnFill_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 ../NSTableView+GB.m_FILE_FLAGS += -fobjc-arc
 
+t_GBTableSortScroll_OBJC_FILES += ../NSTableView+GB.m
+t_GBTableSortScroll_TOOL_LIBS += -lgnustep-gui -lgnustep-base
+
 # The panels are used from the built GershwinBehaviors bundle, which the test
 # loads at run time; only AppKit is linked.
 t_GBFilePanelClose_TOOL_LIBS += -lgnustep-gui -lgnustep-base
+
+# The table, header and outline categories, built with ARC like the bundle;
+# they swizzle on load, which is what the test checks.
+t_GBTableNavigation_OBJC_FILES += ../NSTableView+GBNavigation.m
+t_GBTableNavigation_TOOL_LIBS += -lgnustep-gui -lgnustep-base
+../NSTableView+GBNavigation.m_FILE_FLAGS += -fobjc-arc
+
+# The text view's key handling, built with ARC like the bundle.
+t_GBTextKeys_OBJC_FILES += ../NSTextView+GB.m
+t_GBTextKeys_TOOL_LIBS += -lgnustep-gui -lgnustep-base
+../NSTextView+GB.m_FILE_FLAGS += -fobjc-arc
+
+# The window keys, built with ARC like the bundle; they read the keyboard
+# through Xlib.
+t_GBWindowKeys_OBJC_FILES += ../NSWindow+GBKeys.m
+t_GBWindowKeys_TOOL_LIBS += -lgnustep-gui -lgnustep-base -lX11
+../NSWindow+GBKeys.m_FILE_FLAGS += -fobjc-arc
+
+# The scroller's Option click, built with ARC like the bundle.
+t_GBScrollerOptionClick_OBJC_FILES += ../NSScroller+GB.m
+t_GBScrollerOptionClick_TOOL_LIBS += -lgnustep-gui -lgnustep-base
+../NSScroller+GB.m_FILE_FLAGS += -fobjc-arc
+
+# The window controller's cascade, built with ARC like the bundle.
+t_GBWindowCascade_OBJC_FILES += ../NSWindowController+GB.m
+t_GBWindowCascade_TOOL_LIBS += -lgnustep-gui -lgnustep-base
+../NSWindowController+GB.m_FILE_FLAGS += -fobjc-arc
+
+# A menu view lays a menu out once, not once per change, while it is built.
+t_GBMenuBuildLayout_OBJC_FILES += ../NSMenuView+GBDeferredLayout.m
+t_GBMenuBuildLayout_TOOL_LIBS += -lgnustep-gui -lgnustep-base
+../NSMenuView+GBDeferredLayout.m_FILE_FLAGS += -fobjc-arc

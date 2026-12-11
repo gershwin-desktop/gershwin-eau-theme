@@ -13,6 +13,9 @@
 		  NSScrollViewInterfaceStyle = NSMacintoshInterfaceStyle;
   	          NSScrollerInterfaceStyle = NSMacintoshInterfaceStyle;
 	          NSMenuInterfaceStyle = NSMacintoshInterfaceStyle;
+		  /* A click in a scroller track moves a page; Option-click jumps
+		   * there. libs-gui would jump for the Macintosh style. */
+		  GSScrollerScrollsByPage = YES;
     		      };
     	GSThemeIcon = "ThemeIcon.png";
 	GSThemePreview = "ThemePreview.png";

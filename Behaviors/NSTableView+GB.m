@@ -29,13 +29,54 @@
 - (NSTableViewColumnAutoresizingStyle) gb_columnAutoresizingStyle;
 - (void) gb_tile;
 - (void) gb_superviewFrameChanged: (NSNotification *)aNotification;
+- (void) gb_sizeLastColumnToFit;
 - (void) gb_fillClipView;
 - (NSArray *) gb_columnsToResize;
 - (CGFloat) gb_spread: (CGFloat)excess over: (NSArray *)columns;
+- (void) gb_giveBackFillExceptTo: (NSArray *)columns;
+- (void) gb_clickTableColumn: (NSTableColumn *)column;
+- (void) gb_reloadData;
+@end
+
+/* libs-gui's entry for a click on a heading, called by NSTableHeaderView
+ * once the mouse goes up without a drag; it updates the sort descriptors
+ * and tells the delegate. */
+@interface NSTableView (GBHeaderClick)
+- (void) _clickTableColumn: (NSTableColumn *)column;
 @end
 
 static char GBStyleKey;
 static char GBFilledWidthKey;
+/* On a column: the width the fill has added to it, and the width it left
+ * the column at.  Once the column has another width, the app or the user has
+ * set one, and that one stays. */
+static char GBGrownKey;
+
+static CGFloat GBGrown(NSTableColumn *column)
+{
+  NSArray *grown = objc_getAssociatedObject(column, &GBGrownKey);
+  if (grown == nil || fabs([[grown objectAtIndex: 1] doubleValue] - [column width]) >= 0.01)
+    {
+      return 0;
+    }
+  return [[grown objectAtIndex: 0] doubleValue];
+}
+
+static void GBSetGrown(NSTableColumn *column, CGFloat grown, CGFloat width)
+{
+  objc_setAssociatedObject(column, &GBGrownKey,
+                           grown > 0.01
+                             ? [NSArray arrayWithObjects: [NSNumber numberWithDouble: grown],
+                                                          [NSNumber numberWithDouble: width], nil]
+                             : nil,
+                           OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+/* The table whose heading is being clicked, and whether it reloaded its
+ * rows meanwhile: an app sorts by reloading, whether through the sort
+ * descriptors or on its own when told of the click. */
+static __unsafe_unretained NSTableView *GBClickedTable = nil;
+static BOOL GBClickReloaded = NO;
 
 /* -setWidth: retiles, which would come back here. */
 static BOOL GBFilling = NO;
@@ -75,6 +116,37 @@ static void GBSwizzle(Class cls, SEL original, SEL swizzled)
   GBSwizzle(cls, @selector(tile), @selector(gb_tile));
   GBSwizzle(cls, @selector(superviewFrameChanged:),
             @selector(gb_superviewFrameChanged:));
+  GBSwizzle(cls, @selector(sizeLastColumnToFit), @selector(gb_sizeLastColumnToFit));
+  GBSwizzle(cls, @selector(_clickTableColumn:), @selector(gb_clickTableColumn:));
+  GBSwizzle(cls, @selector(reloadData), @selector(gb_reloadData));
+}
+
+- (void) gb_reloadData
+{
+  if (self == GBClickedTable)
+    {
+      GBClickReloaded = YES;
+    }
+  [self gb_reloadData];
+}
+
+/* A heading that sorts nothing, as in a table without sorting, leaves the
+ * table where it was. */
+- (void) gb_clickTableColumn: (NSTableColumn *)column
+{
+  NSTableView *outer = GBClickedTable;
+  BOOL outerReloaded = GBClickReloaded;
+  NSArray *before = [self sortDescriptors];
+
+  GBClickedTable = self;
+  GBClickReloaded = NO;
+  [self gb_clickTableColumn: column];
+  if (GBClickReloaded || ![before isEqual: [self sortDescriptors]])
+    {
+      [self scrollPoint: NSMakePoint(NSMinX([self visibleRect]), NSMinY([self bounds]))];
+    }
+  GBClickedTable = outer;
+  GBClickReloaded = outerReloaded;
 }
 
 - (void) gb_setColumnAutoresizingStyle: (NSTableViewColumnAutoresizingStyle)style
@@ -105,6 +177,28 @@ static void GBSwizzle(Class cls, SEL original, SEL swizzled)
 {
   [self gb_superviewFrameChanged: aNotification];
   [self gb_fillClipView];
+}
+
+/* Width the stock fit stretches the last column by is fill like ours, so it
+ * is recorded the same way and given back once another column follows. */
+- (void) gb_sizeLastColumnToFit
+{
+  NSTableColumn *last = [[self tableColumns] lastObject];
+
+  if (last == nil)
+    {
+      [self gb_sizeLastColumnToFit];
+      return;
+    }
+
+  CGFloat before = [last width];
+  CGFloat grown = GBGrown(last);
+
+  [self gb_sizeLastColumnToFit];
+  if (fabs([last width] - before) >= 0.01)
+    {
+      GBSetGrown(last, MAX(grown + [last width] - before, 0), [last width]);
+    }
 }
 
 /* The columns the style lets give or take width, in the order they do. */
@@ -174,6 +268,7 @@ static void GBSwizzle(Class cls, SEL original, SEL swizzled)
           CGFloat want = [c width] + (uniform ? share : excess);
           CGFloat width = MIN(MAX(want, [c minWidth]), [c maxWidth]);
           excess -= width - [c width];
+          GBSetGrown(c, MAX(GBGrown(c) + width - [c width], 0), width);
           [c setWidth: width];
           if (uniform && width == want)
             {
@@ -187,6 +282,26 @@ static void GBSwizzle(Class cls, SEL original, SEL swizzled)
       open = next;
     }
   return excess;
+}
+
+/* The room the fill gave a column belongs to the columns that take it up,
+ * the last one unless the app chose otherwise.  A column that is no longer
+ * one of them, as the last column is once another is added after it, goes
+ * back to its own width; otherwise it would keep the view's whole width and
+ * push the new columns out of sight. */
+- (void) gb_giveBackFillExceptTo: (NSArray *)columns
+{
+  NSEnumerator *e = [[self tableColumns] objectEnumerator];
+  NSTableColumn *c;
+  while ((c = [e nextObject]) != nil)
+    {
+      CGFloat grown = GBGrown(c);
+      if (grown > 0.01 && [columns indexOfObjectIdenticalTo: c] == NSNotFound)
+        {
+          GBSetGrown(c, 0, 0);
+          [c setWidth: MAX([c width] - grown, [c minWidth])];
+        }
+    }
 }
 
 - (void) gb_fillClipView
@@ -204,9 +319,16 @@ static void GBSwizzle(Class cls, SEL original, SEL swizzled)
    * at any scale, so meeting its edge exactly leaves no seam. */
   CGFloat visible = [self convertRect: [clip bounds] fromView: clip].size.width;
   CGFloat total = NSMaxX([self rectOfColumn: count - 1]) - NSMinX([self bounds]);
-  CGFloat excess = visible - total;
   NSNumber *filled = objc_getAssociatedObject(self, &GBFilledWidthKey);
   BOOL wasFilling = filled != nil && fabs([filled doubleValue] - total) < 0.01;
+  NSArray *resizing = [self gb_columnsToResize];
+
+  GBFilling = YES;
+  [self gb_giveBackFillExceptTo: resizing];
+  GBFilling = NO;
+  [self gb_tile];
+  total = NSMaxX([self rectOfColumn: count - 1]) - NSMinX([self bounds]);
+  CGFloat excess = visible - total;
   /* An app that chose a style asked for its columns to fit, both ways.  One
    * that did not may want them wider than the view to scroll sideways; its
    * columns only grow to the edge, and shrink back once they had filled it. */
@@ -221,7 +343,7 @@ static void GBSwizzle(Class cls, SEL original, SEL swizzled)
 
   GBFilling = YES;
   /* Each width change retiles; one tile at the end is enough. */
-  [self gb_spread: excess over: [self gb_columnsToResize]];
+  [self gb_spread: excess over: resizing];
   GBFilling = NO;
   [self gb_tile];
   total = NSMaxX([self rectOfColumn: count - 1]) - NSMinX([self bounds]);

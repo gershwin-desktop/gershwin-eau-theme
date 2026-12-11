@@ -19,6 +19,7 @@
 #import "GBSheet.h"
 #import "GBTheme.h"
 #import "GBThemeHooks+Sheet.h"
+#import "GBWindowKeys.h"
 
 @interface NSWindow (GBSheetPanelAPI)
 - (BOOL)isActivePanel;
@@ -378,6 +379,8 @@ static void GBAddMissing(Class cls, SEL sel, IMP imp, const char *types)
     NSBeep();
     return;
   }
+  /* With Option held the app's other windows close too. */
+  GBWindowCloseAllOthers(self, GBOptionKeyHeld());
   if (GBSheetDocumentWindowWillClose(self, sender)) {
     return;
   }

@@ -113,6 +113,16 @@ int main(void)
   PASS([[names([l entries]) objectAtIndex: 0] isEqual: @"Thing.app"],
        "name sort descending reverses");
 
+  touch(@"num/file10", @"");
+  touch(@"num/file2", @"");
+  touch(@"num/File3", @"");
+  [l setSortKey: GBFileSortName ascending: YES];
+  [l setDirectory: [root stringByAppendingPathComponent: @"num"]];
+  PASS([names([l entries]) isEqual: ([NSArray arrayWithObjects:
+    @"file2", @"File3", @"file10", nil])],
+       "names sort numbers by value and ignore case together");
+  [l setDirectory: root];
+
   [l setFilter: @"png"];
   PASS([names([l entries]) isEqual: [NSArray arrayWithObject: @"c.png"]],
        "search filter keeps names that contain the text, any case");

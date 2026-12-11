@@ -30,6 +30,33 @@ static NSString *NormalizedType(NSString *t)
   return [t lowercaseString];
 }
 
+/* The locale names are collated in: the user's language and region without
+ * the variant. The C locale maps to en_US_POSIX, whose collation orders by
+ * code point, so every uppercase name would sort before every lowercase one
+ * whatever the case-insensitive flag says. */
+static NSLocale *NameCollationLocale(void)
+{
+  static NSLocale *locale;
+  @synchronized ([GBFileListing class])
+    {
+      if (locale == nil)
+        {
+          NSLocale *current = [NSLocale currentLocale];
+          NSMutableDictionary *parts = [NSMutableDictionary dictionary];
+          [parts setObject: [current objectForKey: NSLocaleLanguageCode]
+                    forKey: NSLocaleLanguageCode];
+          if ([current objectForKey: NSLocaleCountryCode] != nil)
+            {
+              [parts setObject: [current objectForKey: NSLocaleCountryCode]
+                        forKey: NSLocaleCountryCode];
+            }
+          locale = [[NSLocale alloc] initWithLocaleIdentifier:
+                      [NSLocale localeIdentifierFromComponents: parts]];
+        }
+    }
+  return locale;
+}
+
 @interface GBFileEntry ()
 @property (nonatomic, copy) NSString *name;
 @property (nonatomic, copy) NSString *path;
@@ -171,6 +198,7 @@ static NSString *NormalizedType(NSString *t)
 
   BOOL asc = _sortAscending;
   GBFileSortKey key = _sortKey;
+  NSLocale *collation = NameCollationLocale();
   [r sortUsingComparator: ^NSComparisonResult(GBFileEntry *a, GBFileEntry *b) {
     NSComparisonResult c = NSOrderedSame;
     switch (key)
@@ -189,7 +217,11 @@ static NSString *NormalizedType(NSString *t)
       }
     if (c == NSOrderedSame)
       {
-        c = [a.name localizedCaseInsensitiveCompare: b.name];
+        /* Numbers by value, so file2 comes before file10. */
+        c = [a.name compare: b.name
+                    options: NSCaseInsensitiveSearch | NSNumericSearch
+                      range: NSMakeRange(0, [a.name length])
+                     locale: collation];
       }
     return asc ? c : (NSComparisonResult)-c;
   }];
