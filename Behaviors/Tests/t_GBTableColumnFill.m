@@ -206,6 +206,48 @@ int main(void)
          "first column only: the first column takes up the room");
   END_SET("styles the app chose")
 
+  START_SET("columns added after the first one filled the view")
+    /* As a file list builds its columns: the first one alone fills the
+     * view, then the others come one by one. */
+    NSScrollView *scroll = [[[NSScrollView alloc] initWithFrame: NSMakeRect(0, 0, 600, 300)]
+                             autorelease];
+    [scroll setHasVerticalScroller: YES];
+    [scroll setHasHorizontalScroller: YES];
+    NSTableView *list = [[[NSTableView alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)]
+                          autorelease];
+    [scroll setDocumentView: list];
+    NSTableColumn *name = column(@"name", 200.0);
+    [list addTableColumn: name];
+    PASS(fabs(gap(list)) < 0.01, "a single column fills the view (gap %.3f)", gap(list));
+    [list addTableColumn: column(@"date", 120.0)];
+    NSTableColumn *size = column(@"size", 80.0);
+    [list addTableColumn: size];
+    PASS([name width] == 200.0, "the first column is back at its own width (%.1f)", [name width]);
+    PASS(fabs(gap(list)) < 0.01, "the columns still fill the view (gap %.3f)", gap(list));
+    PASS([size width] > 80.0, "the last column takes the room that is left");
+    [list addTableColumn: column(@"kind", 400.0)];
+    PASS([size width] == 80.0, "a column that filled the view is back at its own width "
+         "once another follows (%.1f)", [size width]);
+    PASS(gap(list) < -100.0, "columns wider than the view together scroll sideways");
+
+    /* The app, or libs-gui when the view changes size, fits the last
+     * column itself. */
+    NSTableView *fitted = [[[NSTableView alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)]
+                            autorelease];
+    [scroll setDocumentView: fitted];
+    NSTableColumn *first = column(@"first", 150.0);
+    [fitted addTableColumn: first];
+    [first setWidth: 150.0];
+    [fitted sizeLastColumnToFit];
+    PASS([first width] > 150.0, "-sizeLastColumnToFit widens the only column");
+    [scroll setFrameSize: NSMakeSize(700, 300)];
+    PASS(fabs(gap(fitted)) < 0.01, "and fits it again when the view grows (gap %.3f)", gap(fitted));
+    [fitted addTableColumn: column(@"second", 100.0)];
+    PASS([first width] == 150.0, "and that column is back at its own width once another "
+         "follows (%.1f)", [first width]);
+    PASS(fabs(gap(fitted)) < 0.01, "the new last column fills the view (gap %.3f)", gap(fitted));
+  END_SET("columns added after the first one filled the view")
+
   [few release];
   [many release];
   [arp release];
