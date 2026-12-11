@@ -34,6 +34,15 @@
 - (NSArray *) gb_columnsToResize;
 - (CGFloat) gb_spread: (CGFloat)excess over: (NSArray *)columns;
 - (void) gb_giveBackFillExceptTo: (NSArray *)columns;
+- (void) gb_clickTableColumn: (NSTableColumn *)column;
+- (void) gb_reloadData;
+@end
+
+/* libs-gui's entry for a click on a heading, called by NSTableHeaderView
+ * once the mouse goes up without a drag; it updates the sort descriptors
+ * and tells the delegate. */
+@interface NSTableView (GBHeaderClick)
+- (void) _clickTableColumn: (NSTableColumn *)column;
 @end
 
 static char GBStyleKey;
@@ -62,6 +71,12 @@ static void GBSetGrown(NSTableColumn *column, CGFloat grown, CGFloat width)
                              : nil,
                            OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
+
+/* The table whose heading is being clicked, and whether it reloaded its
+ * rows meanwhile: an app sorts by reloading, whether through the sort
+ * descriptors or on its own when told of the click. */
+static __unsafe_unretained NSTableView *GBClickedTable = nil;
+static BOOL GBClickReloaded = NO;
 
 /* -setWidth: retiles, which would come back here. */
 static BOOL GBFilling = NO;
@@ -102,6 +117,36 @@ static void GBSwizzle(Class cls, SEL original, SEL swizzled)
   GBSwizzle(cls, @selector(superviewFrameChanged:),
             @selector(gb_superviewFrameChanged:));
   GBSwizzle(cls, @selector(sizeLastColumnToFit), @selector(gb_sizeLastColumnToFit));
+  GBSwizzle(cls, @selector(_clickTableColumn:), @selector(gb_clickTableColumn:));
+  GBSwizzle(cls, @selector(reloadData), @selector(gb_reloadData));
+}
+
+- (void) gb_reloadData
+{
+  if (self == GBClickedTable)
+    {
+      GBClickReloaded = YES;
+    }
+  [self gb_reloadData];
+}
+
+/* A heading that sorts nothing, as in a table without sorting, leaves the
+ * table where it was. */
+- (void) gb_clickTableColumn: (NSTableColumn *)column
+{
+  NSTableView *outer = GBClickedTable;
+  BOOL outerReloaded = GBClickReloaded;
+  NSArray *before = [self sortDescriptors];
+
+  GBClickedTable = self;
+  GBClickReloaded = NO;
+  [self gb_clickTableColumn: column];
+  if (GBClickReloaded || ![before isEqual: [self sortDescriptors]])
+    {
+      [self scrollPoint: NSMakePoint(NSMinX([self visibleRect]), NSMinY([self bounds]))];
+    }
+  GBClickedTable = outer;
+  GBClickReloaded = outerReloaded;
 }
 
 - (void) gb_setColumnAutoresizingStyle: (NSTableViewColumnAutoresizingStyle)style
