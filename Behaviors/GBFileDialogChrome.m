@@ -11,6 +11,7 @@
 #include <dlfcn.h>
 
 #import "GBFileDialogChrome.h"
+#import "GBFileDialogDefaults.h"
 #import "GBTheme.h"
 #import "GBThemeHooks+Sheet.h"
 #import "GBFileListing.h"
@@ -252,6 +253,8 @@ static NSString *GBReadableSize(unsigned long long bytes)
 
   GBFileListing *_listing;
   NSArray *_entries;
+  /* The widths the list's columns are made with, by identifier. */
+  NSMutableDictionary *_columnWidths;
 }
 
 - (instancetype)initWithPanel:(NSSavePanel *)panel
@@ -508,6 +511,7 @@ static NSString *GBReadableSize(unsigned long long bytes)
   [_topView addSubview: _browserFrame];
 
   _list = [[NSTableView alloc] initWithFrame: NSZeroRect];
+  _columnWidths = [NSMutableDictionary dictionary];
   NSArray *specs = @[@[@"name", @"Name", @210], @[@"date", @"Date Modified", @128],
                      @[@"size", @"Size", @56], @[@"kind", @"Kind", @104]];
   NSUInteger i;
@@ -517,6 +521,7 @@ static NSString *GBReadableSize(unsigned long long bytes)
       NSTableColumn *c = [[NSTableColumn alloc] initWithIdentifier: [s objectAtIndex: 0]];
       [[c headerCell] setStringValue: NSLocalizedString([s objectAtIndex: 1], @"")];
       [c setWidth: [[s objectAtIndex: 2] doubleValue]];
+      [_columnWidths setObject: [s objectAtIndex: 2] forKey: [s objectAtIndex: 0]];
       [c setMinWidth: 40];
       [c setEditable: NO];
       /* Only the name takes up what the window gains or loses; date, size and
@@ -1091,12 +1096,14 @@ static NSString *GBPlaceForShortcut(NSString *key)
       [[_panel contentView] setFrameSize: target];
       [_panel setMinSize: [NSWindow frameRectForContentRect: NSMakeRect(0, 0, min.width, min.height)
                                                   styleMask: [_panel styleMask]].size];
+      [self fitListColumns];
       return;
     }
   [_panel setMinSize: NSMakeSize(100, 100)];
   [_panel setContentSize: target];
   [_panel setMinSize: [NSWindow frameRectForContentRect: NSMakeRect(0, 0, min.width, min.height)
                                               styleMask: [_panel styleMask]].size];
+  [self fitListColumns];
 }
 
 #pragma mark - Slide between the two sizes
@@ -1195,6 +1202,10 @@ static NSString *GBPlaceForShortcut(NSString *key)
     {
       [self setExpanded: NO];
     }
+  else
+    {
+      [self fitListColumns];
+    }
   [_panel display];
 }
 
@@ -1232,7 +1243,30 @@ static NSString *GBPlaceForShortcut(NSString *key)
   if (list)
     {
       [self reloadList];
+      [self fitListColumns];
     }
+}
+
+/* The list's columns fill its visible width with Date, Size and Kind at their
+ * own widths.  The compact panel squeezes Name to its minimum and then the last
+ * column; growing back hands all the room to Name, so Kind would stay cut off.
+ * Every change of layout ends here instead. */
+- (void)fitListColumns
+{
+  NSTableColumn *name = [_list tableColumnWithIdentifier: @"name"];
+  CGFloat others = 0;
+  NSTableColumn *c;
+  for (c in [_list tableColumns])
+    {
+      if (c != name)
+        {
+          [c setWidth: [[_columnWidths objectForKey: [c identifier]] doubleValue]];
+          others += [c width];
+        }
+    }
+  CGFloat available = NSWidth([[_listScroll contentView] bounds]);
+  [name setWidth: GBNameColumnWidth(available, others, [name minWidth])];
+  [_list tile];
 }
 
 - (void)searchChanged:(id)sender

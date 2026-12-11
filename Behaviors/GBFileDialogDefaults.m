@@ -32,3 +32,8 @@ NSRange GBSaveNameSelection(NSString *name)
     }
   return NSMakeRange(0, length);
 }
+
+CGFloat GBNameColumnWidth(CGFloat available, CGFloat others, CGFloat minWidth)
+{
+  return MAX(minWidth, floor(available - others));
+}

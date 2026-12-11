@@ -15,3 +15,7 @@ NSString *GBDefaultSaveName(NSString *given, NSString *requiredType);
 /* The part of the offered name to select: everything but the extension, so
  * typing replaces the name and keeps the type. */
 NSRange GBSaveNameSelection(NSString *name);
+
+/* The width of the list's Name column when the other columns keep theirs and
+ * all of them together fill the visible width exactly. */
+CGFloat GBNameColumnWidth(CGFloat available, CGFloat others, CGFloat minWidth);

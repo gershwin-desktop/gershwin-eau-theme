@@ -7,7 +7,9 @@
 /* ObjectTesting coverage for what the open and save panels start with: the
  * save panel offers "Untitled" (with the required extension) and selects the
  * name without the extension, the save panel's button says Save and the open
- * panel's says Open and the sidebar calls the home folder's group Places.
+ * panel's says Open, the list's Kind column keeps its width after the panel
+ * went compact and back and the sidebar calls the home folder's group
+ * Places.
  *
  * The panels come from the GershwinBehaviors bundle built next to this
  * directory.  Needs an X display; run from this directory with
@@ -16,8 +18,35 @@
  *     -GSAppKitUserBundles '()' */
 
 #import <AppKit/AppKit.h>
+#import <GNUstepGUI/GSTheme.h>
+#import <objc/message.h>
 #import "Testing.h"
 #import "../GBFileDialogDefaults.h"
+
+/* The panel slides between compact and expanded for as long as the theme's
+ * sheets take; the GNUstep theme has no such time and would skip the slide. */
+@interface GSTheme (SlideTime)
+- (NSTimeInterval) sheetAnimationDurationForWindow: (NSWindow *)sheet;
+@end
+
+@implementation GSTheme (SlideTime)
+- (NSTimeInterval) sheetAnimationDurationForWindow: (NSWindow *)sheet
+{
+  return 0.1;
+}
+@end
+
+static void slide(id chrome, BOOL expanded)
+{
+  NSDate *limit = [NSDate dateWithTimeIntervalSinceNow: 0.5];
+
+  ((void (*)(id, SEL, BOOL))objc_msgSend)(chrome, @selector(animateToExpanded:), expanded);
+  while ([limit timeIntervalSinceNow] > 0)
+    {
+      [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode
+                               beforeDate: [NSDate dateWithTimeIntervalSinceNow: 0.02]];
+    }
+}
 
 @interface Probe : NSObject
 {
@@ -85,6 +114,28 @@ static void checkOffer(NSSavePanel *panel, NSString *type, NSString *wanted, NSR
   PASS(probe->okEnabled, "Save can be clicked right away for %s", [wanted UTF8String]);
 }
 
+static NSTableView *listOf(NSView *view)
+{
+  NSView *sub;
+  NSEnumerator *e;
+
+  if ([view isKindOfClass: [NSTableView class]]
+      && [(NSTableView *)view tableColumnWithIdentifier: @"kind"] != nil)
+    {
+      return (NSTableView *)view;
+    }
+  e = [[view subviews] objectEnumerator];
+  while ((sub = [e nextObject]) != nil)
+    {
+      NSTableView *t = listOf(sub);
+      if (t != nil)
+        {
+          return t;
+        }
+    }
+  return nil;
+}
+
 int main(int argc, char **argv)
 {
   CREATE_AUTORELEASE_POOL(arp);
@@ -103,6 +154,8 @@ int main(int argc, char **argv)
        "a name without extension is selected whole");
   PASS(NSEqualRanges(GBSaveNameSelection(@".profile"), NSMakeRange(0, 8)),
        "a name that is only an extension is selected whole");
+  PASS(GBNameColumnWidth(600, 300, 40) == 300, "Name takes what the others leave");
+  PASS(GBNameColumnWidth(200, 300, 40) == 40, "Name keeps its minimum");
 
   END_SET("GBFileDialogDefaults")
 
@@ -120,8 +173,32 @@ int main(int argc, char **argv)
   checkOffer(save, @"rtf", @"Untitled.rtf", NSMakeRange(0, 8));
   [save setRequiredFileType: nil];
 
-  /* The first group of the sidebar names the home folder's group. */
+  /* Compact and back with the slide the disclosure button starts, with the
+   * list shown. */
   id chrome = [save valueForKey: @"_chrome"];
+  NSTableView *list = listOf([save contentView]);
+  PASS(chrome != nil && list != nil, "the save panel has its chrome and list");
+  /* The list view, not the column browser, as the user left it. */
+  NSSegmentedControl *mode = [chrome valueForKey: @"_viewMode"];
+  [mode setSelectedSegment: 0];
+  [chrome performSelector: @selector(viewModeClicked:) withObject: mode];
+  [save orderFront: nil];
+  ((void (*)(id, SEL, BOOL))objc_msgSend)(chrome, @selector(setExpanded:), YES);
+  slide(chrome, NO);
+  slide(chrome, YES);
+  CGFloat visible = NSWidth([[[list enclosingScrollView] contentView] bounds]);
+  CGFloat total = 0;
+  NSTableColumn *c;
+  NSEnumerator *e = [[list tableColumns] objectEnumerator];
+  while ((c = [e nextObject]) != nil)
+    {
+      total += [c width];
+    }
+  PASS([[list tableColumnWithIdentifier: @"kind"] width] >= 100,
+       "Kind keeps room for its text (%g)", [[list tableColumnWithIdentifier: @"kind"] width]);
+  PASS(total <= visible + 0.5, "the columns fit the list (%g of %g)", total, visible);
+
+  /* The first group of the sidebar names the home folder's group. */
   NSTableView *sidebar = [chrome valueForKey: @"_sidebar"];
   NSTableColumn *col = [[sidebar tableColumns] firstObject];
   id first = [[sidebar dataSource] tableView: sidebar objectValueForTableColumn: col row: 0];
