@@ -33,7 +33,7 @@ saying what should change there.
 | Focus-ring visibility policy (show after Tab, hide after a click) | `NSWindow+GBFocusRing.m` |
 | Window ordering hooks and dialog diagnostics | `NSWindow+GBOrdering.m` |
 | Workspace `GWDialog` keyboard handling | `GWDialog+GB.m` |
-| Text editing keys (Cmd-A/C/V/X/Z, Tab in field editors), Esc clears a search field | `NSTextView+GB.m`, `NSSearchField+GB.m` |
+| Text editing keys (Cmd-A/C/V/X/Z, Tab in field editors), Esc clears a search field; Command-arrows go to the ends of the line and the text, Option-Up and Option-Down by paragraph, Option-Delete, Option-Forward Delete and Command-Delete delete a word or back to the start of the line, Home and End scroll, Command-E, Command-G and Command-Shift-G find the selection again | `NSTextView+GB.m`, `NSSearchField+GB.m` |
 | Alert sound for `NSBeep`, system sound playback | `NSBeep+GB.m`, `GBSound` |
 | Quit when the last window closes | `NSApplication+GB.m` |
 | Single-item combo boxes select their item | `NSComboBox+GB.m` |

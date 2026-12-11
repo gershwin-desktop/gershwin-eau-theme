@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: BSD-2-Clause OR GPL-3.0-or-later
  *
  * NSTextView keyboard editing shortcuts, theme-independent Gershwin behavior
- * Makes Cmd+A/C/V/X/Z work in every text view and dialog field editor.
+ * Makes Cmd+A/C/V/X/Z work in every text view and dialog field editor, and
+ * adds the classic navigation and find keys.
  */
 
 #import <AppKit/AppKit.h>
@@ -36,6 +37,172 @@
  * responder, so we never steal Cmd+C from file operations in a viewer that
  * happens to contain an inactive text view.
  */
+
+/* The classic text navigation keys.  libs-gui's key binding dictionaries
+ * cannot hold them: NSInputManager masks the Command key out before it looks
+ * a key up, and libs-gui has no actions that delete a word or a line.
+ *
+ * TODO: Upstream to GNUstep - NSInputManager should match the Command
+ * modifier so these can live in DefaultKeyBindings.dict, and NSTextView
+ * should implement -deleteWordBackward:, -deleteWordForward: and
+ * -deleteToBeginningOfLine:. */
+static SEL GBTextAction(SEL plain, SEL extending, BOOL shift)
+{
+  return shift ? extending : plain;
+}
+
+/* The one or two actions for a navigation key; NULL when it is not one. */
+static SEL GBTextNavigationAction(NSTextView *view, unichar key, NSUInteger flags, SEL *then)
+{
+  BOOL shift = (flags & NSShiftKeyMask) != 0;
+  NSUInteger mods = flags & (NSCommandKeyMask | NSAlternateKeyMask | NSControlKeyMask);
+
+  *then = NULL;
+  if (mods == NSCommandKeyMask)
+    {
+      switch (key)
+        {
+          case NSLeftArrowFunctionKey:
+            return GBTextAction(@selector(moveToBeginningOfLine:),
+                                @selector(moveToBeginningOfLineAndModifySelection:), shift);
+          case NSRightArrowFunctionKey:
+            return GBTextAction(@selector(moveToEndOfLine:),
+                                @selector(moveToEndOfLineAndModifySelection:), shift);
+          case NSUpArrowFunctionKey:
+            return GBTextAction(@selector(moveToBeginningOfDocument:),
+                                @selector(moveToBeginningOfDocumentAndModifySelection:), shift);
+          case NSDownArrowFunctionKey:
+            return GBTextAction(@selector(moveToEndOfDocument:),
+                                @selector(moveToEndOfDocumentAndModifySelection:), shift);
+          case NSDeleteCharacter:
+          case NSBackspaceCharacter:
+            return @selector(deleteToBeginningOfLine:);
+          default:
+            return NULL;
+        }
+    }
+  if (mods == NSAlternateKeyMask)
+    {
+      switch (key)
+        {
+          /* Up and Down step off the paragraph first, so pressing them
+           * again goes on to the next paragraph. */
+          case NSUpArrowFunctionKey:
+            *then = GBTextAction(@selector(moveToBeginningOfParagraph:),
+                                 @selector(moveToBeginningOfParagraphAndModifySelection:), shift);
+            return GBTextAction(@selector(moveBackward:),
+                                @selector(moveBackwardAndModifySelection:), shift);
+          case NSDownArrowFunctionKey:
+            *then = GBTextAction(@selector(moveToEndOfParagraph:),
+                                 @selector(moveToEndOfParagraphAndModifySelection:), shift);
+            return GBTextAction(@selector(moveForward:),
+                                @selector(moveForwardAndModifySelection:), shift);
+          case NSDeleteCharacter:
+          case NSBackspaceCharacter:
+            return @selector(deleteWordBackward:);
+          case NSDeleteFunctionKey:
+            return @selector(deleteWordForward:);
+          default:
+            return NULL;
+        }
+    }
+  /* Home and End look at the start and end of the text without leaving the
+   * insertion point; a single-line field has nothing to scroll. */
+  if (mods == 0 && shift == NO && [view isFieldEditor] == NO)
+    {
+      switch (key)
+        {
+          case NSHomeFunctionKey:
+            return @selector(scrollToBeginningOfDocument:);
+          case NSEndFunctionKey:
+            return @selector(scrollToEndOfDocument:);
+          default:
+            return NULL;
+        }
+    }
+  return NULL;
+}
+
+/* YES when the key was a navigation key. */
+static BOOL GBTextNavigate(NSTextView *view, NSEvent *event)
+{
+  NSString *keys = [event charactersIgnoringModifiers];
+  SEL then;
+  SEL action;
+
+  if ([keys length] != 1)
+    {
+      return NO;
+    }
+  action = GBTextNavigationAction(view, [keys characterAtIndex: 0], [event modifierFlags], &then);
+  if (action == NULL)
+    {
+      return NO;
+    }
+  [view doCommandBySelector: action];
+  if (then != NULL)
+    {
+      [view doCommandBySelector: then];
+    }
+  return YES;
+}
+
+/* Command-E takes the selection as the text to find, Command-G finds it
+ * again forward and Command-Shift-G backward, also where no Find menu offers
+ * them.  A key the view cannot act on beeps: unhandled, it would be typed. */
+static void GBTextFind(NSTextView *view, NSFindPanelAction action)
+{
+  NSMenuItem *item = [[NSMenuItem alloc] initWithTitle: @""
+                                                action: @selector(performFindPanelAction:)
+                                         keyEquivalent: @""];
+
+  [item setTag: action];
+  if ([view validateUserInterfaceItem: item])
+    {
+      [view performFindPanelAction: item];
+    }
+  else
+    {
+      NSBeep();
+    }
+}
+
+/* Extends the selection by one move, unless there is one, then deletes it. */
+static void GBDeleteBy(NSTextView *view, SEL extend, BOOL backward, id sender)
+{
+  if ([view isEditable] == NO)
+    {
+      NSBeep();
+      return;
+    }
+  if ([view selectedRange].length == 0)
+    {
+      [view doCommandBySelector: extend];
+    }
+  if (backward)
+    {
+      [view deleteBackward: sender];
+    }
+  else
+    {
+      [view deleteForward: sender];
+    }
+}
+
+static void GBDeleteWordBackward(id self, SEL _cmd, id sender)
+{
+  GBDeleteBy(self, @selector(moveWordBackwardAndModifySelection:), YES, sender);
+}
+
+static void GBDeleteWordForward(id self, SEL _cmd, id sender)
+{
+  GBDeleteBy(self, @selector(moveWordForwardAndModifySelection:), NO, sender);
+}
+
+static void GBDeleteToBeginningOfLine(id self, SEL _cmd, id sender)
+{
+  GBDeleteBy(self, @selector(moveToBeginningOfLineAndModifySelection:), YES, sender);
+}
 
 static void (*s_orig_keyDown)(id, SEL, NSEvent *) = NULL;
 
@@ -72,6 +239,10 @@ static void s_gb_textView_keyDown(id self, SEL _cmd, NSEvent *event)
                 }
             }
         }
+      if ([[self window] firstResponder] == self && GBTextNavigate(self, event))
+        {
+          return;
+        }
       if (([event modifierFlags] & NSCommandKeyMask)
           && [[self window] firstResponder] == self)
         {
@@ -103,8 +274,16 @@ static void s_gb_textView_keyDown(id self, SEL _cmd, NSEvent *event)
                         [[self undoManager] undo];
                       }
                     return;
-           default:
-                     break;
+                  case 'e':
+                    GBTextFind(self, NSFindPanelActionSetFindString);
+                    return;
+                  case 'g':
+                  case 'G':
+                    GBTextFind(self, ([event modifierFlags] & NSShiftKeyMask)
+                                       ? NSFindPanelActionPrevious : NSFindPanelActionNext);
+                    return;
+                  default:
+                    break;
                  }
              }
          }
@@ -175,6 +354,11 @@ static void gb_installTextViewKeyDown(void)
       method_setImplementation(m, (IMP)s_gb_textView_keyDown);
     }
   Method m2 = class_getInstanceMethod(cls, @selector(mouseDown:));
+  /* Adds the delete actions libs-gui lacks, never replacing its own. */
+  class_addMethod(cls, @selector(deleteWordBackward:), (IMP)GBDeleteWordBackward, "v@:@");
+  class_addMethod(cls, @selector(deleteWordForward:), (IMP)GBDeleteWordForward, "v@:@");
+  class_addMethod(cls, @selector(deleteToBeginningOfLine:), (IMP)GBDeleteToBeginningOfLine,
+                  "v@:@");
   if (m2)
     {
       s_orig_mouseDown = (void (*)(id, SEL, NSEvent *))method_getImplementation(m2);

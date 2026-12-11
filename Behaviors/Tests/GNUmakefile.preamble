@@ -69,3 +69,8 @@ t_GBFilePanelClose_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 t_GBTableNavigation_OBJC_FILES += ../NSTableView+GBNavigation.m
 t_GBTableNavigation_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 ../NSTableView+GBNavigation.m_FILE_FLAGS += -fobjc-arc
+
+# The text view's key handling, built with ARC like the bundle.
+t_GBTextKeys_OBJC_FILES += ../NSTextView+GB.m
+t_GBTextKeys_TOOL_LIBS += -lgnustep-gui -lgnustep-base
+../NSTextView+GB.m_FILE_FLAGS += -fobjc-arc
