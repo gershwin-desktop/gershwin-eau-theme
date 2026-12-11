@@ -536,7 +536,13 @@ NSString * const kEauIsDefaultButton = @"kEauIsDefaultButton";
         bezierPath = [self _roundBezierPath: frame
                                  withRadius: r];
         break;
+      /* A toolbar button: the corners of the segmented controls beside
+       * it, at any height, rather than a pill once it is as short as they
+       * are. */
       case NSTexturedRoundedBezelStyle:
+        bezierPath = [self _roundBezierPath: frame
+                                 withRadius: 4];
+        break;
       case NSRoundedBezelStyle:
       case 0:
         if (cell && [cell isKindOfClass: [NSPopUpButtonCell class]])
@@ -612,6 +618,8 @@ NSString * const kEauIsDefaultButton = @"kEauIsDefaultButton";
                               radius: [self _eau_radiusForFrame: frame] view: view];
         break;
       case NSTexturedRoundedBezelStyle:
+        [self _eau_drawRoundBezel: frame withColor: color radius: 4 view: view];
+        break;
       case NSRoundedBezelStyle:
       case 0:
         if ([cell isKindOfClass: [NSPopUpButtonCell class]])
