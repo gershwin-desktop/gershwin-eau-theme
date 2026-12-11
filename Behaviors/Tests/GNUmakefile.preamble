@@ -90,3 +90,8 @@ t_GBScrollerOptionClick_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 t_GBWindowCascade_OBJC_FILES += ../NSWindowController+GB.m
 t_GBWindowCascade_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 ../NSWindowController+GB.m_FILE_FLAGS += -fobjc-arc
+
+# A menu view lays a menu out once, not once per change, while it is built.
+t_GBMenuBuildLayout_OBJC_FILES += ../NSMenuView+GBDeferredLayout.m
+t_GBMenuBuildLayout_TOOL_LIBS += -lgnustep-gui -lgnustep-base
+../NSMenuView+GBDeferredLayout.m_FILE_FLAGS += -fobjc-arc
