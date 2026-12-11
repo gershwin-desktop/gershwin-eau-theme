@@ -17,9 +17,16 @@
 {
   NSTimer * pulseTimer;
   __weak NSButtonCell * buttoncell;
+  /* The window the button is the default of, as the hook named it: the
+   * cell's -controlView, and with it its window, stays nil until the
+   * button's first draw, which comes after the window has become key. */
+  __weak NSWindow * window;
 }
 
 @property (nonatomic, weak) NSButtonCell * buttoncell;
+
+- (id) initWithButtonCell: (NSButtonCell *)cell window: (NSWindow *)aWindow;
+- (BOOL) shouldAnimationBeRunning;
 
 - (void) startPulse;
 - (void) stopPulse;
@@ -51,11 +58,12 @@
 
 @implementation DefaultButtonAnimationController
 @synthesize buttoncell;
-- (id) initWithButtonCell: (NSButtonCell*) cell
+- (id) initWithButtonCell: (NSButtonCell *)cell window: (NSWindow *)aWindow
 {
   NSDebugLog(@"DefaultButtonAnimationController: initWithButtonCell called with cell %p", cell);
   if (self = [super init]) {
-    self.buttoncell = cell;    NSDebugLog(@"DefaultButtonAnimationController: Initialized for button cell %p", cell);    
+    self.buttoncell = cell;
+    window = aWindow;    NSDebugLog(@"DefaultButtonAnimationController: Initialized for button cell %p", cell);    
     // Register for additional window notifications to handle visibility changes
     [[NSNotificationCenter defaultCenter] addObserver:self 
                                              selector:@selector(windowWillClose:) 
@@ -215,20 +223,22 @@
 
 - (void)windowDidResignKey:(NSNotification *)notification
 {
-      NSDebugLog(@"DefaultButtonAnimationController: Window resigned key, stopping animation");
+  if ([notification object] == window)
+    {
       [self stopPulse];
+    }
 }
 
 // TS: added this method
 - (void)windowDidBecomeKey:(NSNotification *)notification
 {
-      NSWindow *window = [notification object];
-      NSWindow *buttonWindow = [[buttoncell controlView] window];
+      NSWindow *keyWindow = [notification object];
+      NSWindow *buttonWindow = window;
       
       NSDebugLog(@"DefaultButtonAnimationController: Window became key notification received");
-      NSDebugLog(@"DefaultButtonAnimationController: Notifying window %p, button window %p", window, buttonWindow);
+      NSDebugLog(@"DefaultButtonAnimationController: Notifying window %p, button window %p", keyWindow, buttonWindow);
       
-      if (window == buttonWindow)
+      if (keyWindow == buttonWindow)
         {
           if ([self shouldAnimationBeRunning]) {
               NSDebugLog(@"DefaultButtonAnimationController: Button's window became key and button is enabled, starting animation");
@@ -247,11 +257,7 @@
 - (void)windowWillClose:(NSNotification *)notification
 {
     NSWindow *closingWindow = [notification object];
-    NSWindow *buttonWindow = nil;
-    
-    @try {
-        buttonWindow = [[buttoncell controlView] window];
-    } @catch (id ex) {}
+    NSWindow *buttonWindow = window;
     
     if (closingWindow == buttonWindow || closingWindow == nil) {
         NSDebugLog(@"DefaultButtonAnimationController: Button's window is closing, stopping animation");
@@ -262,7 +268,7 @@
 - (void)windowDidMiniaturize:(NSNotification *)notification
 {
     NSWindow *miniaturizedWindow = [notification object];
-    NSWindow *buttonWindow = [[buttoncell controlView] window];
+    NSWindow *buttonWindow = window;
     
     if (miniaturizedWindow == buttonWindow) {
         NSDebugLog(@"DefaultButtonAnimationController: Button's window was miniaturized, stopping animation");
@@ -273,7 +279,7 @@
 - (void)windowDidDeminiaturize:(NSNotification *)notification
 {
     NSWindow *deminiaturizedWindow = [notification object];
-    NSWindow *buttonWindow = [[buttoncell controlView] window];
+    NSWindow *buttonWindow = window;
     
     if (deminiaturizedWindow == buttonWindow && [self shouldAnimationBeRunning]) {
         NSDebugLog(@"DefaultButtonAnimationController: Button's window was deminiaturized and button is enabled, starting animation");
@@ -311,7 +317,7 @@
     }
     
     // Check if window is visible and key
-    NSWindow *buttonWindow = [[buttoncell controlView] window];
+    NSWindow *buttonWindow = window;
     if (!buttonWindow || ![buttonWindow isKeyWindow] || [buttonWindow isMiniaturized]) {
         return NO;
     }
@@ -471,10 +477,17 @@ static const void *kEAUDefaultButtonControllerKey = &kEAUDefaultButtonController
   [cell setIsDefaultButton: [NSNumber numberWithBool: YES]];
 
   DefaultButtonAnimationController *controller =
-    [[DefaultButtonAnimationController alloc] initWithButtonCell: cell];
+    [[DefaultButtonAnimationController alloc] initWithButtonCell: cell
+                                                          window: window];
   objc_setAssociatedObject(window, kEAUDefaultButtonControllerKey, controller,
                            OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-  [controller startPulse];
+  /* Only a window that is key now pulses now; any other starts when it
+   * becomes key.  A panel loaded but not shown would otherwise redraw its
+   * button thirty times a second for as long as the application runs. */
+  if ([controller shouldAnimationBeRunning])
+    {
+      [controller startPulse];
+    }
 }
 
 /* The grow box has to be in place before the window's first frame. */
