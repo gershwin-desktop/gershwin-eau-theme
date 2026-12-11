@@ -80,3 +80,8 @@ t_GBTextKeys_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 t_GBWindowKeys_OBJC_FILES += ../NSWindow+GBKeys.m
 t_GBWindowKeys_TOOL_LIBS += -lgnustep-gui -lgnustep-base -lX11
 ../NSWindow+GBKeys.m_FILE_FLAGS += -fobjc-arc
+
+# The scroller's Option click, built with ARC like the bundle.
+t_GBScrollerOptionClick_OBJC_FILES += ../NSScroller+GB.m
+t_GBScrollerOptionClick_TOOL_LIBS += -lgnustep-gui -lgnustep-base
+../NSScroller+GB.m_FILE_FLAGS += -fobjc-arc
