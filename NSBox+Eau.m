@@ -21,6 +21,20 @@
   [xself EAUdrawRect:rect];
 }
 
+/* The panel below is filled translucently, so a group box is not opaque.
+   Were it reported opaque, redrawing a control inside it (a label whose text
+   changes, a checkbox) would repaint only the box over its own previous
+   pixels, and the panel tint would build up a little darker on every redraw. */
+- (BOOL) isBoxOpaque: (NSBox *)box
+{
+  if (([box boxType] == NSBoxPrimary || [box boxType] == NSBoxSecondary)
+      && [box borderType] != NSNoBorder)
+    {
+      return NO;
+    }
+  return [super isBoxOpaque: box];
+}
+
 /* A group box is a rounded panel a shade darker than the window with a soft
    outline.  A title that sits on the edge leaves a gap in that outline. */
 - (void) drawBoxInClipRect: (NSRect)clipRect
