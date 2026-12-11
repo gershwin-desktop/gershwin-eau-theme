@@ -1093,8 +1093,13 @@ static void eauSnapScrollTextToDevicePixels(NSScrollView *scroll,
             return YES;
         }
 
-        // Let unhandled events (Tab, arrow keys) propagate to keyDown:
-        return NO;
+        /* Then the buttons' own key equivalents (Escape for Cancel,
+         * Command-D for Don't Save) and the dialog keys GershwinBehaviors
+         * adds to every window.  Without them Escape reached NSWindow's
+         * -keyDown:, which aborts the modal session: an app that only checks
+         * for Save and Cancel then closed the document unsaved.  Anything
+         * left (Tab, arrow keys) still goes on to keyDown:. */
+        return [super performKeyEquivalent: event];
     }
 
     return [super performKeyEquivalent: event];
