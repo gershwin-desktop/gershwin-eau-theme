@@ -182,6 +182,8 @@
   if ((self = [super _initWithoutGModel]))
     {
       _chrome = [self gbMakeChrome];
+      /* libs-gui titles the button OK; the button says what it does. */
+      [_okButton setTitle: NSLocalizedString(@"Save", @"")];
     }
   return self;
 }
@@ -248,6 +250,8 @@
   if ((self = [super _initWithoutGModel]))
     {
       _chrome = [self gbMakeChrome];
+      /* libs-gui titles the button OK; the button says what it does. */
+      [_okButton setTitle: NSLocalizedString(@"Open", @"")];
     }
   return self;
 }

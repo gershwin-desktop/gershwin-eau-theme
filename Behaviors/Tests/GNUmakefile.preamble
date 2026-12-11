@@ -100,3 +100,7 @@ t_GBMenuBuildLayout_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 # is linked as for t_GBMenuFirstResponder, but never sent -init.
 t_GBMenuInAppBar_OBJC_FILES += ../GBMenuClient.m ../GBMenuServerLink.m ../GBMenuRelaunchManager.m ../GBMenuIndexPath.m
 t_GBMenuInAppBar_TOOL_LIBS += -lgnustep-gui -lgnustep-base -ldispatch
+
+# The panels come from the built GershwinBehaviors bundle, which the test
+# loads at run time; only AppKit is linked.
+t_GBSavePanelDefaults_TOOL_LIBS += -lgnustep-gui -lgnustep-base
