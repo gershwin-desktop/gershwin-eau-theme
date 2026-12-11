@@ -24,6 +24,8 @@ import subprocess
 import sys
 import tempfile
 
+# Run from the source tree; leave no bytecode cache in it.
+sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emblems  # noqa: E402
 import tiffio  # noqa: E402

@@ -24,6 +24,8 @@ from PIL import Image
 from scipy.optimize import minimize
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# Run from the source tree; leave no bytecode cache in it.
+sys.dont_write_bytecode = True
 sys.path.insert(0, HERE)
 import emblems  # noqa: E402
 import tiffio  # noqa: E402
