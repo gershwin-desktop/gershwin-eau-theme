@@ -74,3 +74,9 @@ t_GBTableNavigation_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 t_GBTextKeys_OBJC_FILES += ../NSTextView+GB.m
 t_GBTextKeys_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 ../NSTextView+GB.m_FILE_FLAGS += -fobjc-arc
+
+# The window keys, built with ARC like the bundle; they read the keyboard
+# through Xlib.
+t_GBWindowKeys_OBJC_FILES += ../NSWindow+GBKeys.m
+t_GBWindowKeys_TOOL_LIBS += -lgnustep-gui -lgnustep-base -lX11
+../NSWindow+GBKeys.m_FILE_FLAGS += -fobjc-arc
