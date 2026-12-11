@@ -27,6 +27,10 @@
  * dismisses has to listen for this as well. */
 extern NSString *const GBMenuBarDidBeginTrackingNotification;
 
+/* Takes the app's own menu bar off the screen for good once Menu.app shows
+ * the menus instead, and keeps it off when the app becomes active again. */
+void GBTakeDownInAppMenuBar(NSMenu *mainMenu);
+
 @protocol GSGNUstepMenuServer <NSObject>
 - (oneway void)updateMenuForWindow:(bycopy NSNumber *)windowId
                           menuData:(bycopy NSDictionary *)menuData

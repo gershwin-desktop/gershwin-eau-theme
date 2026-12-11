@@ -95,3 +95,8 @@ t_GBWindowCascade_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 t_GBMenuBuildLayout_OBJC_FILES += ../NSMenuView+GBDeferredLayout.m
 t_GBMenuBuildLayout_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 ../NSMenuView+GBDeferredLayout.m_FILE_FLAGS += -fobjc-arc
+
+# Taking down the app's own bar once Menu.app answers; the whole menu client
+# is linked as for t_GBMenuFirstResponder, but never sent -init.
+t_GBMenuInAppBar_OBJC_FILES += ../GBMenuClient.m ../GBMenuServerLink.m ../GBMenuRelaunchManager.m ../GBMenuIndexPath.m
+t_GBMenuInAppBar_TOOL_LIBS += -lgnustep-gui -lgnustep-base -ldispatch

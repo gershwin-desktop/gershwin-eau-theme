@@ -211,6 +211,21 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
   return self;
 }
 
+void GBTakeDownInAppMenuBar(NSMenu *mainMenu)
+{
+  if (mainMenu == nil)
+    {
+      return;
+    }
+  /* Closing alone is not enough: NSMenu -display, which runs again each
+     time the app becomes active, orders the bar's window front with the
+     frame it has.  A frame at the origin makes -display ask the theme for
+     the geometry again, and the theme now answers with NSZeroRect, just
+     as for an app that found Menu.app at its start. */
+  [mainMenu close];
+  [[mainMenu window] setFrame: NSZeroRect display: NO];
+}
+
 /* The in-window menu GSTheme installs by default; used whenever Menu.app
    cannot take the menu, exactly where the theme used to call super. */
 - (void)_setStandardMenu:(NSMenu *)m forWindow:(NSWindow *)w
@@ -366,7 +381,15 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
 - (void)menuServerLinkDidConnect: (GBMenuServerLink *)link
 {
   (void)link;
+  BOOL wasAvailable = menuServerAvailable;
   menuServerAvailable = YES;
+  if (!wasAvailable)
+    {
+      /* An app that started before Menu.app answered (Workspace starts
+         with it at login) has already put up its own bar; Menu.app now
+         shows the same titles, so the app's copy has to go. */
+      GBTakeDownInAppMenuBar([NSApp mainMenu]);
+    }
   [self _pushApplicationMenu];
   NSWindow *keyWindow = [NSApp keyWindow];
   NSMenu *mainMenu = [NSApp mainMenu];
