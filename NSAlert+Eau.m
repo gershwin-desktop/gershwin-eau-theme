@@ -20,6 +20,8 @@ static void setControl(NSView *content, id control, NSString *title);
 static void setButton(NSView *content, NSButton *control, NSButton *templateBtn);
 static void setKeyEquivalent(NSButton *button);
 static NSScrollView *makeScrollViewWithRect(NSRect rect);
+static void rowButtonWidths(NSButton *__strong const buttons[3], CGFloat equalWidth,
+                            CGFloat widths[3]);
 
 // Declare -beep on NSApplication so callers in this file don't warn at compile time
 @interface NSApplication (EauBeep)
@@ -456,11 +458,13 @@ static void eauSnapScrollTextToDevicePixels(NSScrollView *scroll,
     {
         if (useControl(buttons[i]))
         {
-            NSRect rect = [buttons[i] frame];
-            if (bsize.width < rect.size.width)
-                bsize.width = rect.size.width;
-            if (bsize.height < rect.size.height)
-                bsize.height = rect.size.height;
+            /* The fitted size, not the frame: a layout pass before this one
+               may have widened a button with a long title. */
+            NSSize fitted = [[buttons[i] cell] cellSize];
+            if (bsize.width < fitted.width)
+                bsize.width = fitted.width;
+            if (bsize.height < fitted.height)
+                bsize.height = fitted.height;
             numberOfButtons++;
         }
     }
@@ -583,16 +587,19 @@ static void eauSnapScrollTextToDevicePixels(NSScrollView *scroll,
     // Place buttons at bottom right
     if (numberOfButtons > 0)
     {
+        CGFloat widths[3];
+
+        rowButtonWidths(buttons, bsize.width, widths);
         position = bounds.origin.x + bounds.size.width - METRICS_CONTENT_SIDE_MARGIN;
         for (i = 0; i < 3; i++)
         {
             if (useControl(buttons[i]))
             {
                 NSRect rect;
-                position -= bsize.width;
+                position -= widths[i];
                 rect.origin.x = position;
                 rect.origin.y = bounds.origin.y + METRICS_CONTENT_BOTTOM_MARGIN;
-                rect.size.width = bsize.width;
+                rect.size.width = widths[i];
                 rect.size.height = bsize.height;
                 [buttons[i] setFrame: rect];
                 position -= METRICS_BUTTON_VERT_INTERSPACE;
@@ -1396,6 +1403,91 @@ static const void *kEAUUserInfoKey = &kEAUUserInfoKey;
 @end
 
 #pragma mark - Helper Functions
+
+/* The width of each button of the row: all as wide as the widest one,
+   unless a title would come closer than METRICS_BUTTON_TITLE_MIN_MARGIN to
+   its button's edges, as a long translation does. Then the buttons with
+   short titles give up width for it, the shortest title first, none below
+   the standard minimum width or its own title's margins. The row keeps its
+   width, so the panel keeps its size. */
+static void rowButtonWidths(NSButton *__strong const buttons[3], CGFloat equalWidth,
+                            CGFloat widths[3])
+{
+    CGFloat needed[3] = {0.0, 0.0, 0.0};
+    CGFloat spare[3] = {0.0, 0.0, 0.0};
+    CGFloat totalNeeded = 0.0;
+    CGFloat given = 0.0;
+    CGFloat left;
+    int i;
+
+    for (i = 0; i < 3; i++)
+    {
+        widths[i] = equalWidth;
+        if (useControl(buttons[i]))
+        {
+            CGFloat comfortable = ceil([[buttons[i] font] widthOfString: [buttons[i] title]]
+                                       + 2 * METRICS_BUTTON_TITLE_MIN_MARGIN);
+
+            if (comfortable > equalWidth)
+            {
+                needed[i] = comfortable - equalWidth;
+                totalNeeded += needed[i];
+            }
+            else
+            {
+                spare[i] = equalWidth - MAX(comfortable, METRICS_BUTTON_MIN_WIDTH);
+            }
+        }
+    }
+
+    left = totalNeeded;
+    while (left > 0.0)
+    {
+        int donor = -1;
+        CGFloat take;
+
+        for (i = 0; i < 3; i++)
+        {
+            if (spare[i] > 0.0 && (donor < 0 || spare[i] > spare[donor]))
+            {
+                donor = i;
+            }
+        }
+        if (donor < 0)
+        {
+            break;
+        }
+        take = MIN(spare[donor], left);
+        widths[donor] -= take;
+        spare[donor] = 0.0;
+        left -= take;
+        given += take;
+    }
+
+    /* What the short titles gave goes to the crowded ones, in whole pixels
+       in proportion to their need; the rounding remainder to the first. */
+    if (given > 0.0)
+    {
+        CGFloat shared = 0.0;
+        int first = -1;
+
+        for (i = 0; i < 3; i++)
+        {
+            if (needed[i] > 0.0)
+            {
+                CGFloat share = floor(given * needed[i] / totalNeeded);
+
+                widths[i] += share;
+                shared += share;
+                if (first < 0)
+                {
+                    first = i;
+                }
+            }
+        }
+        widths[first] += given - shared;
+    }
+}
 
 static NSScrollView *makeScrollViewWithRect(NSRect rect)
 {
