@@ -5,7 +5,8 @@
  */
 
 /* ObjectTesting coverage for what the open and save panels start with: the
- * save panel's button says Save and the open panel's says Open.
+ * save panel's button says Save and the open panel's says Open and the
+ * sidebar calls the home folder's group Places.
  *
  * The panels come from the GershwinBehaviors bundle built next to this
  * directory.  Needs an X display; run from this directory with
@@ -38,6 +39,13 @@ int main(int argc, char **argv)
   PASS_EQUAL([okButtonOf(save) title], @"Save", "the save panel's button says Save");
   PASS_EQUAL([okButtonOf([NSOpenPanel openPanel]) title], @"Open",
              "the open panel's button says Open");
+
+  /* The first group of the sidebar names the home folder's group. */
+  id chrome = [save valueForKey: @"_chrome"];
+  NSTableView *sidebar = [chrome valueForKey: @"_sidebar"];
+  NSTableColumn *col = [[sidebar tableColumns] firstObject];
+  id first = [[sidebar dataSource] tableView: sidebar objectValueForTableColumn: col row: 0];
+  PASS_EQUAL([first description], @"Places", "the home folder is under Places");
 
   END_SET("GBFilePanels defaults")
 

@@ -652,8 +652,9 @@ static NSArray *GBMountedVolumePaths(void)
     return [fm fileExistsAtPath: p isDirectory: &dir] && dir;
   };
 
-  header([home hasPrefix: @"/Network/"] ? NSLocalizedString(@"Network User", @"")
-                                        : NSLocalizedString(@"Local User", @""));
+  /* The home folder and the folders in it are the places one saves to;
+   * where the home folder lives is no concern of the dialog. */
+  header(NSLocalizedString(@"Places", @""));
   place(NSUserName(), home);
   NSString *name;
   for (name in @[@"Applications", @"Documents", @"Downloads", @"Music", @"Pictures", @"Videos"])
