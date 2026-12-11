@@ -63,3 +63,9 @@ t_GBTableSortScroll_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 # The panels are used from the built GershwinBehaviors bundle, which the test
 # loads at run time; only AppKit is linked.
 t_GBFilePanelClose_TOOL_LIBS += -lgnustep-gui -lgnustep-base
+
+# The table, header and outline categories, built with ARC like the bundle;
+# they swizzle on load, which is what the test checks.
+t_GBTableNavigation_OBJC_FILES += ../NSTableView+GBNavigation.m
+t_GBTableNavigation_TOOL_LIBS += -lgnustep-gui -lgnustep-base
+../NSTableView+GBNavigation.m_FILE_FLAGS += -fobjc-arc
