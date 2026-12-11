@@ -9,6 +9,7 @@
 #import <objc/runtime.h>
 
 #import "GBFileDialogChrome.h"
+#import "GBFileDialogDefaults.h"
 #import "GBSheet.h"
 
 /* The stock panels keep what matters: OK validation, delegate calls, the
@@ -186,6 +187,78 @@
       [_okButton setTitle: NSLocalizedString(@"Save", @"")];
     }
   return self;
+}
+
+/* The name the panel offers when it comes up.  The name without its extension
+ * is selected once the panel's session runs: bringing the panel up makes the
+ * form first responder, which selects the whole field. */
+- (NSString *)gbOfferName:(NSString *)filename
+{
+  [self performSelector: @selector(gbSelectOfferedName)
+             withObject: nil
+             afterDelay: 0
+                inModes: @[NSDefaultRunLoopMode, NSModalPanelRunLoopMode]];
+  return GBDefaultSaveName(filename, [self requiredFileType]);
+}
+
+/* The two block-based calls take the name the field holds instead of one
+ * passed in. */
+- (void)gbOfferNameInField
+{
+  NSString *name = [self gbOfferName: [self nameFieldStringValue]];
+  [self setNameFieldStringValue: name];
+  [_okButton setEnabled: [name length] > 0];
+}
+
+- (void)gbSelectOfferedName
+{
+  [_form selectTextAtIndex: 0];
+  id editor = [self firstResponder];
+  if ([editor isKindOfClass: [NSTextView class]])
+    {
+      [editor setSelectedRange: GBSaveNameSelection([self nameFieldStringValue])];
+    }
+}
+
+- (NSInteger)runModalForDirectory:(NSString *)path file:(NSString *)filename
+{
+  return [super runModalForDirectory: path file: [self gbOfferName: filename]];
+}
+
+- (NSInteger)runModalForDirectory:(NSString *)path
+                             file:(NSString *)filename
+                 relativeToWindow:(NSWindow *)window
+{
+  return [super runModalForDirectory: path file: [self gbOfferName: filename]
+                    relativeToWindow: window];
+}
+
+- (void)beginSheetForDirectory:(NSString *)path
+                          file:(NSString *)filename
+                modalForWindow:(NSWindow *)docWindow
+                 modalDelegate:(id)delegate
+                didEndSelector:(SEL)didEndSelector
+                   contextInfo:(void *)contextInfo
+{
+  [super beginSheetForDirectory: path
+                           file: [self gbOfferName: filename]
+                 modalForWindow: docWindow
+                  modalDelegate: delegate
+                 didEndSelector: didEndSelector
+                    contextInfo: contextInfo];
+}
+
+- (void)beginSheetModalForWindow:(NSWindow *)window
+               completionHandler:(GSSavePanelCompletionHandler)handler
+{
+  [self gbOfferNameInField];
+  [super beginSheetModalForWindow: window completionHandler: handler];
+}
+
+- (void)beginWithCompletionHandler:(GSSavePanelCompletionHandler)handler
+{
+  [self gbOfferNameInField];
+  [super beginWithCompletionHandler: handler];
 }
 
 - (void)_selectTextInColumn:(int)column

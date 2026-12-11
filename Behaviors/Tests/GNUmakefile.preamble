@@ -101,6 +101,8 @@ t_GBMenuBuildLayout_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 t_GBMenuInAppBar_OBJC_FILES += ../GBMenuClient.m ../GBMenuServerLink.m ../GBMenuRelaunchManager.m ../GBMenuIndexPath.m
 t_GBMenuInAppBar_TOOL_LIBS += -lgnustep-gui -lgnustep-base -ldispatch
 
-# The panels come from the built GershwinBehaviors bundle, which the test
-# loads at run time; only AppKit is linked.
+# The defaults are checked directly and through the panels of the built
+# GershwinBehaviors bundle, which the test loads at run time.
+t_GBSavePanelDefaults_OBJC_FILES += ../GBFileDialogDefaults.m
 t_GBSavePanelDefaults_TOOL_LIBS += -lgnustep-gui -lgnustep-base
+../GBFileDialogDefaults.m_FILE_FLAGS += -fobjc-arc
