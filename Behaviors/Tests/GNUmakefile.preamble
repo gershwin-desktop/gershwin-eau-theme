@@ -85,3 +85,8 @@ t_GBWindowKeys_TOOL_LIBS += -lgnustep-gui -lgnustep-base -lX11
 t_GBScrollerOptionClick_OBJC_FILES += ../NSScroller+GB.m
 t_GBScrollerOptionClick_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 ../NSScroller+GB.m_FILE_FLAGS += -fobjc-arc
+
+# The window controller's cascade, built with ARC like the bundle.
+t_GBWindowCascade_OBJC_FILES += ../NSWindowController+GB.m
+t_GBWindowCascade_TOOL_LIBS += -lgnustep-gui -lgnustep-base
+../NSWindowController+GB.m_FILE_FLAGS += -fobjc-arc
