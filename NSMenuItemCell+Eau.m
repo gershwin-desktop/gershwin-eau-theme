@@ -14,6 +14,13 @@
 - (NSRect)eau_imageRectForBounds:(NSRect)cellFrame;
 - (CGFloat)eau_keyEquivalentWidth;
 - (void)eau_drawStateImageWithFrame:(NSRect)cellFrame inView:(NSView*)controlView;
+- (CGFloat)eau_stateImageWidth;
+@end
+
+/* libs-gui's own, undeclared: the pop-up button a menu belongs to. */
+@interface NSMenu (EauPopUpOwner)
+- (BOOL) _ownedByPopUp;
+- (NSPopUpButtonCell *) _owningPopUp;
 @end
 
 /* Centering an image in a cell whose frame is fractional (menu bar items are
@@ -51,6 +58,36 @@ static NSRect EauPixelAlignedImageRect(NSView *view, NSPoint origin, NSSize size
 static CGFloat EauMenuBarTitleInset(NSMenuView *view)
 {
   return 1.0 + [view horizontalEdgePadding] + EAU_MENU_ITEM_PADDING / 2.0;
+}
+
+BOOL EauCellIsInPopUpList(NSMenuItemCell *cell)
+{
+  NSMenu *menu;
+
+  if ([cell isKindOfClass: [NSPopUpButtonCell class]])
+    {
+      return NO;
+    }
+  menu = [[cell menuView] menu];
+  if (menu == nil || ![menu respondsToSelector: @selector(_ownedByPopUp)]
+      || ![menu _ownedByPopUp])
+    {
+      return NO;
+    }
+  return ![[menu _owningPopUp] pullsDown];
+}
+
+CGFloat EauPopUpCheckColumnWidth(NSMenuView *view)
+{
+  NSMenu *menu = [view menu];
+
+  if (view == nil || menu == nil || ![menu respondsToSelector: @selector(_ownedByPopUp)]
+      || ![menu _ownedByPopUp] || [[menu _owningPopUp] pullsDown]
+      || [view stateImageWidth] <= 0.0)
+    {
+      return 0.0;
+    }
+  return MAX(0.0, [view imageAndTitleOffset] - [view stateImageOffset]);
 }
 
 @implementation NSMenuItemCell (EauSwizzling)
@@ -128,6 +165,14 @@ static CGFloat EauMenuBarTitleInset(NSMenuView *view)
 
   // Shift by half padding to horizontally center in padded space
   originalRect.origin.x += (EAU_MENU_ITEM_PADDING / 2.0);
+
+  if ([self isKindOfClass: [NSPopUpButtonCell class]])
+    {
+      /* The button takes its title's place from its menu, which now has a
+         column for the check; the title stays where it was, and the menu
+         opens that much further left instead. */
+      originalRect.origin.x -= EauPopUpCheckColumnWidth([self menuView]);
+    }
 
   if ([self isKindOfClass: [NSPopUpButtonCell class]]
       && [(NSPopUpButtonCell *)self arrowPosition] != NSPopUpNoArrow)
@@ -275,6 +320,20 @@ NSImage *EauDisabledIconCopy(NSImage *image)
 // theme's menuItemIconSize so a large app/prefPane icon renders small.
 /* libs-gui draws the on-state image in one color whatever the row looks like;
    the highlighted row has white text, so the check needs a white variant. */
+/* libs-gui takes the check off every pop-up item so it never shows; a list
+   pop-up keeps a column for it all the same, and the selected item is
+   checked in it. */
+- (CGFloat)eau_stateImageWidth
+{
+  CGFloat width = [self eau_stateImageWidth];
+
+  if (EauThemeIsActive() && EauCellIsInPopUpList(self))
+    {
+      width = MAX(width, [[NSImage imageNamed: @"NSMenuCheckmark"] size].width);
+    }
+  return width;
+}
+
 - (void)eau_drawStateImageWithFrame:(NSRect)cellFrame inView:(NSView*)controlView
 {
   NSMenuItem *item = [self menuItem];
@@ -296,6 +355,11 @@ NSImage *EauDisabledIconCopy(NSImage *image)
       default:
         image = [item offStateImage];
         break;
+    }
+  if (image == nil && [item onStateImage] == nil && [item state] == NSOnState
+      && EauCellIsInPopUpList(self))
+    {
+      image = [NSImage imageNamed: @"NSMenuCheckmark"];
     }
   if (!EauThemeIsActive() || image == nil || [[self menuView] isHorizontal])
     {
@@ -479,6 +543,41 @@ NSImage *EauDisabledIconCopy(NSImage *image)
 
 @end
 
+@interface NSMenuView (EauPopUpCheck)
+- (void) eau_setWindowFrameForAttachingToRect: (NSRect)screenRect
+                                     onScreen: (NSScreen *)screen
+                                preferredEdge: (NSRectEdge)edge
+                            popUpSelectedItem: (NSInteger)selectedItemIndex;
+@end
+
+@implementation NSMenuView (EauPopUpCheck)
+
+/* A list pop-up's menu has a column for the check before its titles; it
+   opens that much further left (and wider), so the selected title stands
+   over the button's title and the check beside the button. */
+- (void) eau_setWindowFrameForAttachingToRect: (NSRect)screenRect
+                                     onScreen: (NSScreen *)screen
+                                preferredEdge: (NSRectEdge)edge
+                            popUpSelectedItem: (NSInteger)selectedItemIndex
+{
+  if (EauThemeIsActive() && ![self isHorizontal])
+    {
+      CGFloat column;
+
+      [self update];
+      [self sizeToFit];
+      column = EauPopUpCheckColumnWidth(self);
+      screenRect.origin.x -= column;
+      screenRect.size.width += column;
+    }
+  [self eau_setWindowFrameForAttachingToRect: screenRect
+                                    onScreen: screen
+                               preferredEdge: edge
+                           popUpSelectedItem: selectedItemIndex];
+}
+
+@end
+
 // This function runs when the bundle is loaded
 __attribute__((constructor))
 static void initMenuItemCellSwizzling(void) {
@@ -580,6 +679,27 @@ static void initMenuItemCellSwizzling(void) {
   {
     Method orig = class_getInstanceMethod(menuItemCellClass, sel_registerName("drawStateImageWithFrame:inView:"));
     Method swiz = class_getInstanceMethod(menuItemCellClass, @selector(eau_drawStateImageWithFrame:inView:));
+    if (orig && swiz && method_getImplementation(orig) != method_getImplementation(swiz)) {
+      method_exchangeImplementations(orig, swiz);
+    }
+  }
+
+  // Swizzle the pop-up menu placement - it opens left of its button by the
+  // width of the check column
+  {
+    Class viewClass = objc_getClass("NSMenuView");
+    SEL sel = sel_registerName("setWindowFrameForAttachingToRect:onScreen:preferredEdge:popUpSelectedItem:");
+    Method orig = class_getInstanceMethod(viewClass, sel);
+    Method swiz = class_getInstanceMethod(viewClass, @selector(eau_setWindowFrameForAttachingToRect:onScreen:preferredEdge:popUpSelectedItem:));
+    if (orig && swiz && method_getImplementation(orig) != method_getImplementation(swiz)) {
+      method_exchangeImplementations(orig, swiz);
+    }
+  }
+
+  // Swizzle stateImageWidth - a list pop-up keeps a column for its check
+  {
+    Method orig = class_getInstanceMethod(menuItemCellClass, sel_registerName("stateImageWidth"));
+    Method swiz = class_getInstanceMethod(menuItemCellClass, @selector(eau_stateImageWidth));
     if (orig && swiz && method_getImplementation(orig) != method_getImplementation(swiz)) {
       method_exchangeImplementations(orig, swiz);
     }

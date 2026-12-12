@@ -1,4 +1,5 @@
 #import "Eau.h"
+#import "NSMenuItemCell+Eau.h"
 #include <AppKit/AppKit.h>
 #import <Foundation/NSUserDefaults.h>
 #import "AppearanceMetrics.h"
@@ -138,6 +139,14 @@ static NSRect EauPixelCoveringRect(NSView *view, NSRect rect)
               operation: NSCompositeSourceOver
                fraction: 1.0];
       return;
+    }
+  /* libs-gui draws a state image only for items that have one, and it takes
+     the check off every pop-up item; the selected item of a list pop-up is
+     checked here, beside its title. */
+  if (EauCellIsInPopUpList(cell) && [item onStateImage] == nil
+      && [item state] == NSOnState)
+    {
+      [cell drawStateImageWithFrame: cellFrame inView: controlView];
     }
   /* A pop-up button shortens a title too long for it, with an ellipsis,
      unless the application chose how itself.  Its title rect is as wide as

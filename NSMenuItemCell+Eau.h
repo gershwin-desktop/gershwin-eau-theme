@@ -10,5 +10,12 @@
 /* The gray a disabled menu item title is drawn in; arrows next to it match. */
 NSColor *EauDisabledMenuTextColor(void);
 
+/* YES for an item of a list pop-up's menu (not a pull-down's). */
+BOOL EauCellIsInPopUpList(NSMenuItemCell *cell);
+
+/* How far a list pop-up's titles stand right of where they would without
+   the check column; 0 for any other menu view. */
+CGFloat EauPopUpCheckColumnWidth(NSMenuView *view);
+
 /* A copy of an icon in that gray, for a disabled item. */
 NSImage *EauDisabledIconCopy(NSImage *image);
