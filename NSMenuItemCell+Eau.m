@@ -23,6 +23,10 @@
 - (NSPopUpButtonCell *) _owningPopUp;
 @end
 
+@interface NSPopUpButtonCell (EauPopUpArrow)
+- (NSImage *) _currentArrowImage;
+@end
+
 /* Centering an image in a cell whose frame is fractional (menu bar items are
    as wide as their text) leaves its origin between device pixels, and the
    backend then resamples the bitmap, smearing it.  Snap the origin to the
@@ -437,6 +441,17 @@ NSImage *EauDisabledIconCopy(NSImage *image)
       if (![self isEnabled])
         {
           image = EauDisabledIconCopy(image);
+        }
+      else if ([self isHighlighted] && EauCellIsInPopUpList(self))
+        {
+          /* The selected item of an open pop-up carries the button's arrows;
+             on the highlight they turn white like the title beside them. */
+          NSPopUpButtonCell *owner = [[[self menuView] menu] _owningPopUp];
+          if ([owner respondsToSelector: @selector(_currentArrowImage)]
+              && image == [owner _currentArrowImage])
+            {
+              image = EauTintedCopy(image, [NSColor whiteColor]);
+            }
         }
       NSSize imgSize = [image size];
       if (!title || [title length] == 0)
