@@ -218,6 +218,22 @@ static id makeInputField(Class fieldClass, CGFloat width)
   [pullDown addItemsWithTitles: @[ @"Actions", @"Rename", @"Duplicate" ]];
   [form addRowWithLabel: @"Pop-Up Buttons:" controls: @[ popUp, pullDown ]];
 
+  /* Titles longer than the buttons: the button shortens its title, the menu
+     grows to show every title whole. */
+  NSPopUpButton *longPopUp = [[NSPopUpButton alloc]
+    initWithFrame: NSMakeRect(0, 0, 160, METRICS_TEXT_INPUT_FIELD_HEIGHT) pullsDown: NO];
+  [longPopUp addItemsWithTitles: @[
+    @"A title much longer than its pop-up button",
+    @"Short",
+    @"Another quite long title that will not fit either" ]];
+  NSPopUpButton *longPullDown = [[NSPopUpButton alloc]
+    initWithFrame: NSMakeRect(0, 0, 160, METRICS_TEXT_INPUT_FIELD_HEIGHT) pullsDown: YES];
+  [longPullDown addItemsWithTitles: @[
+    @"Arrange and Rename the Selected Items",
+    @"Move to a Folder Somewhere Far Away in the Tree",
+    @"Copy" ]];
+  [form addRowWithLabel: @"Long Titles:" controls: @[ longPopUp, longPullDown ]];
+
   NSPopUpButton *offPopUp = [[NSPopUpButton alloc]
     initWithFrame: NSMakeRect(0, 0, 160, METRICS_TEXT_INPUT_FIELD_HEIGHT) pullsDown: NO];
   [offPopUp addItemsWithTitles: @[ @"Device" ]];
