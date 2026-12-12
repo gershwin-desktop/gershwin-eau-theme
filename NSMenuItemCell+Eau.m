@@ -40,6 +40,10 @@ static NSRect EauPixelAlignedImageRect(NSView *view, NSPoint origin, NSSize size
   return rect;
 }
 
+/* The checkmark artwork (NSMenuCheckmark and its highlighted twin) leaves
+   this many empty rows under the tip of the check. */
+#define EAU_CHECKMARK_ROWS_BELOW_TIP 2.0
+
 /* How far a dropdown's titles stand in from its left edge: the menu's
    border, the view's edge padding and half the item padding.  A menu bar
    title gets the same on both sides, and its menu opens at its left edge,
@@ -181,21 +185,54 @@ NSImage *EauDisabledCopy(NSImage *image)
 - (void)eau_drawStateImageWithFrame:(NSRect)cellFrame inView:(NSView*)controlView
 {
   NSMenuItem *item = [self menuItem];
-  NSImage *image = nil;
+  NSImage *check = [NSImage imageNamed: @"NSMenuCheckmark"];
+  NSImage *image;
+  NSRect titleRect;
+  NSFont *font;
+  CGFloat textHeight, baseline, left;
+  NSSize size;
+  NSPoint origin;
 
-  if (EauThemeIsActive() && [self isHighlighted] && [item state] == NSOnState
-      && [item onStateImage] == [NSImage imageNamed: @"NSMenuCheckmark"])
-    {
-      image = [NSImage imageNamed: @"NSHighlightedMenuCheckmark"];
-    }
-  if (image == nil)
+  if (!EauThemeIsActive() || [[self menuView] isHorizontal]
+      || [item state] != NSOnState || check == nil
+      || [item onStateImage] != check)
     {
       [self eau_drawStateImageWithFrame: cellFrame inView: controlView];
       return;
     }
-  [self drawImage: image
-        withFrame: [self stateImageRectForBounds: cellFrame]
-           inView: controlView];
+  image = check;
+  if ([self isHighlighted] && [NSImage imageNamed: @"NSHighlightedMenuCheckmark"] != nil)
+    {
+      image = [NSImage imageNamed: @"NSHighlightedMenuCheckmark"];
+    }
+
+  /* libs-gui puts the check at the left end of its column and centers it on
+     the row, which leaves it against the menu's edge, far from its title and
+     a point above the title's baseline.  It stands in the middle of the space
+     before the title instead, its tip on the baseline. */
+  cellFrame = [self drawingRectForBounds: cellFrame];
+  titleRect = [self titleRectForBounds: cellFrame];
+  font = [self font] != nil ? [self font] : [NSFont menuFontOfSize: 0];
+  textHeight = [@"X" sizeWithAttributes: @{ NSFontAttributeName: font }].height;
+  size = [image size];
+  left = NSMinX(cellFrame);
+  origin.x = (left + NSMinX(titleRect)) / 2.0 - size.width / 2.0;
+  /* The title is centered on its rect the way -_drawAttributedText:inFrame:
+     does it, with its first baseline an ascender below the top. */
+  if ([controlView isFlipped])
+    {
+      baseline = NSMidY(titleRect) - textHeight / 2.0 + [font ascender];
+      origin.y = baseline + EAU_CHECKMARK_ROWS_BELOW_TIP - size.height;
+    }
+  else
+    {
+      baseline = NSMidY(titleRect) + textHeight / 2.0 - [font ascender];
+      origin.y = baseline - EAU_CHECKMARK_ROWS_BELOW_TIP;
+    }
+  [image drawInRect: EauPixelAlignedImageRect(controlView, origin, size)
+           fromRect: NSZeroRect
+          operation: NSCompositeSourceOver
+           fraction: 1.0];
 }
 
 - (void)eau_drawImageWithFrame:(NSRect)cellFrame inView:(NSView*)controlView
