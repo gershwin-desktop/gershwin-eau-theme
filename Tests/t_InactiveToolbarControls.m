@@ -3,8 +3,8 @@
  *
  * The rules proven here (behavioral spec, gershwin-eau-theme):
  *
- *  1. A bordered button and a segmented control in the toolbar of a window
- *     that is not key are drawn lighter, faded toward the flat toolbar
+ *  1. A bordered button, a segmented control and a search field in the
+ *     toolbar of a window that is not key are drawn lighter, faded toward the flat toolbar
  *     behind them, so the window being worked in stands out.
  *  2. They are not drawn as disabled: they stay clearly visible, darker
  *     than a disabled control would be.
@@ -30,13 +30,16 @@
  * section bounds then fail to link. */
 static NSString * const kButtonItem = @"InactiveToolbarButtonItem";
 static NSString * const kSegmentsItem = @"InactiveToolbarSegmentsItem";
+static NSString * const kSearchItem = @"InactiveToolbarSearchItem";
 
-/* Hands the toolbar one textured button and one segmented control. */
+/* Hands the toolbar a textured button, a segmented control and a search
+ * field. */
 @interface ToolbarSource : NSObject
 {
 @public
   NSButton *button;
   NSSegmentedControl *segments;
+  NSSearchField *search;
 }
 @end
 
@@ -56,6 +59,8 @@ static NSString * const kSegmentsItem = @"InactiveToolbarSegmentsItem";
       [segments setLabel: @"Two" forSegment: 1];
       [segments setWidth: 40 forSegment: 0];
       [segments setWidth: 40 forSegment: 1];
+      search = [[NSSearchField alloc] initWithFrame: NSMakeRect(0, 0, 120, 22)];
+      [search setStringValue: @"Find"];
     }
   return self;
 }
@@ -65,7 +70,16 @@ static NSString * const kSegmentsItem = @"InactiveToolbarSegmentsItem";
   willBeInsertedIntoToolbar: (BOOL)flag
 {
   NSToolbarItem *item = [[[NSToolbarItem alloc] initWithItemIdentifier: identifier] autorelease];
-  NSView *view = [identifier isEqualToString: kButtonItem] ? (NSView *)button : (NSView *)segments;
+  NSView *view = (NSView *)segments;
+
+  if ([identifier isEqualToString: kButtonItem])
+    {
+      view = button;
+    }
+  else if ([identifier isEqualToString: kSearchItem])
+    {
+      view = search;
+    }
 
   [item setView: view];
   [item setMinSize: [view frame].size];
@@ -75,7 +89,7 @@ static NSString * const kSegmentsItem = @"InactiveToolbarSegmentsItem";
 
 - (NSArray *) toolbarDefaultItemIdentifiers: (NSToolbar *)toolbar
 {
-  return [NSArray arrayWithObjects: kButtonItem, kSegmentsItem, nil];
+  return [NSArray arrayWithObjects: kButtonItem, kSegmentsItem, kSearchItem, nil];
 }
 
 - (NSArray *) toolbarAllowedItemIdentifiers: (NSToolbar *)toolbar
@@ -122,15 +136,15 @@ int main(void)
   NSToolbar *toolbar;
   ToolbarSource *source;
   NSButton *plain;
-  int keyButton, keySegments, keyPlain;
-  int backButton, backSegments, backPlain;
+  int keyButton, keySegments, keySearch, keyPlain;
+  int backButton, backSegments, backSearch, backPlain;
   int disabled;
 
   [NSApplication sharedApplication];
 
   START_SET("controls in the toolbar of a window that is not key")
   window = [[NSWindow alloc]
-    initWithContentRect: NSMakeRect(100, 100, 300, 120)
+    initWithContentRect: NSMakeRect(100, 100, 400, 120)
               styleMask: NSTitledWindowMask
                 backing: NSBackingStoreBuffered
                   defer: NO];
@@ -148,30 +162,36 @@ int main(void)
   [window makeKeyWindow];
   keyButton = darkestOf(source->button);
   keySegments = darkestOf(source->segments);
+  keySearch = darkestOf(source->search);
   keyPlain = darkestOf(plain);
 
   [window resignKeyWindow];
   backButton = darkestOf(source->button);
   backSegments = darkestOf(source->segments);
+  backSearch = darkestOf(source->search);
   backPlain = darkestOf(plain);
 
   [source->button setEnabled: NO];
   disabled = darkestOf(source->button);
   [source->button setEnabled: YES];
 
-  PASS(backButton >= keyButton + 40,
+  PASS(backButton >= keyButton + 75,
     "a toolbar button is lighter when its window is not key (%d, key %d)",
     backButton, keyButton);
-  PASS(backSegments >= keySegments + 40,
+  PASS(backSegments >= keySegments + 75,
     "a toolbar segmented control is lighter when its window is not key (%d, key %d)",
     backSegments, keySegments);
+  PASS(backSearch >= keySearch + 75,
+    "a toolbar search field is lighter when its window is not key (%d, key %d)",
+    backSearch, keySearch);
   PASS(backButton < disabled,
     "it is not drawn as disabled (%d, disabled %d)", backButton, disabled);
   PASS(backPlain == keyPlain,
     "a button outside the toolbar does not change (%d, key %d)", backPlain, keyPlain);
 
   [window makeKeyWindow];
-  PASS(darkestOf(source->button) == keyButton && darkestOf(source->segments) == keySegments,
+  PASS(darkestOf(source->button) == keyButton && darkestOf(source->segments) == keySegments
+    && darkestOf(source->search) == keySearch,
     "in the key window the toolbar controls are drawn as before");
   END_SET("controls in the toolbar of a window that is not key")
 

@@ -14,9 +14,9 @@
  * content area rather than of the window.
  * Only the key window's toolbar has the gradient: the others are flat
  * window gray, as their title bars are, so the window being worked in
- * stands out from the ones behind it.  Their bordered controls are faded
- * a little toward that gray as well, lighter but still clearly there:
- * they still work, so they must not look disabled. */
+ * stands out from the ones behind it.  Their bordered controls and search
+ * fields are faded toward that gray as well, lighter but still clearly
+ * there: they still work, so they must not look disabled. */
 
 #import "Eau.h"
 #import <GNUstepGUI/GSToolbarView.h>
@@ -67,7 +67,7 @@
 
 /* How far a control in the toolbar of a window that is not key is faded
  * toward the toolbar: its label stays much darker than a disabled one. */
-static const CGFloat EauInactiveToolbarControlFade = 0.25;
+static const CGFloat EauInactiveToolbarControlFade = 0.35;
 
 void
 EauFadeControlInInactiveToolbar(NSView *control, NSRect frame)

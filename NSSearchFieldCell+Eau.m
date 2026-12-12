@@ -164,6 +164,7 @@
           [xPath stroke];
         }
     }
+  EauFadeControlInInactiveToolbar(controlView, cellFrame);
 }
 
 /* This method put the "x" cell inside the Text cell */
