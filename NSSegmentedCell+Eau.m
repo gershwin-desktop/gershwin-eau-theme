@@ -31,7 +31,7 @@
 {
   NSDebugLog(@"_overrideNSSegmentedCellMethod__drawBorderAndBackgroundWithFrame");
   NSSegmentedCell *xself = (NSSegmentedCell*) self;
-  CGFloat radius = 4;
+  CGFloat radius = EauSegmentedCornerRadius;
   cellFrame = NSInsetRect(cellFrame, 0.5, 0.5);
   NSColor* strokeColorButton = [Eau controlStrokeColor];
   NSBezierPath* roundedRectanglePath = [NSBezierPath bezierPathWithRoundedRect: cellFrame
@@ -89,6 +89,7 @@ static void EauDimDisabledSegments(NSSegmentedCell *xself, NSRect cellFrame,
 
       if (controlEnabled == NO || [xself isEnabledForSegment: i] == NO)
         {
+          NSRect segmentFrame = EauSegmentFrameToEdge(xself, i, frame, NSMaxX(cellFrame));
           NSImage *image = [xself imageForSegment: i];
           BOOL selected = [xself isSelectedForSegment: i];
           CGFloat fraction = 0.35;
@@ -106,7 +107,7 @@ static void EauDimDisabledSegments(NSSegmentedCell *xself, NSRect cellFrame,
                 }
             }
           [[GSTheme theme] drawSegmentedControlSegment: xself
-                                             withFrame: frame
+                                             withFrame: segmentFrame
                                                 inView: controlView
                                                  style: [xself segmentStyle]
                                                  state: (selected ? GSThemeSelectedState
@@ -116,8 +117,8 @@ static void EauDimDisabledSegments(NSSegmentedCell *xself, NSRect cellFrame,
           if (image != nil)
             {
               NSSize size = [image size];
-              NSRect dest = NSMakeRect(MAX(NSMidX(frame) - size.width / 2., 0.),
-                                       MAX(NSMidY(frame) - size.height / 2., 0.),
+              NSRect dest = NSMakeRect(MAX(NSMidX(segmentFrame) - size.width / 2., 0.),
+                                       MAX(NSMidY(segmentFrame) - size.height / 2., 0.),
                                        size.width, size.height);
 
               [image drawInRect: [controlView centerScanRect: dest]
@@ -217,6 +218,12 @@ static NSInteger EauSegmentBeingDrawn = -1;
   if (inset != image)
     {
       [self setImage: inset forSegment: segment];
+    }
+  /* libs-gui ends the last segment at its own width; in a control wider
+     than its segments that left a gap before the border. */
+  if (EauThemeIsActive() && view != nil)
+    {
+      frame = EauSegmentFrameToEdge(self, segment, frame, NSMaxX([view bounds]));
     }
   EauSegmentBeingDrawn = segment;
   [self EAU_drawSegment: segment inFrame: frame withView: view];

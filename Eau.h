@@ -69,6 +69,16 @@ void EauRaiseFocusOverlayInWindow(NSWindow *win);
 void EauRegisterButtonShadow(NSView *button, NSRect frameInButton, CGFloat radius);
 void EauRemoveShadowOverlayFromWindow(NSWindow *window);
 
+/* Segmented controls (Eau+Segmented.m): the radius of the outer corners,
+ * of the border and of the end segments' fills alike. */
+#define EauSegmentedCornerRadius 4.0
+
+/* The frame a segment is drawn in: the last one reaches right, the
+ * control's right edge, so a control wider than its segments shows no gap
+ * between its last segment and its border. */
+NSRect EauSegmentFrameToEdge(NSSegmentedCell *cell, NSInteger segment, NSRect frame,
+                             CGFloat right);
+
 /* Whether a window's toolbar is drawn as the one being worked in: the key
  * window's, and the main window's while a panel takes the keys
  * (Eau+Toolbar.m). */

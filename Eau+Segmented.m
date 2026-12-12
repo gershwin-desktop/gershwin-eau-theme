@@ -1,6 +1,16 @@
 #import "Eau.h"
 #import "Eau+Button.h"
 
+NSRect
+EauSegmentFrameToEdge(NSSegmentedCell *cell, NSInteger segment, NSRect frame, CGFloat right)
+{
+  if (segment == [cell segmentCount] - 1 && right > NSMaxX(frame))
+    {
+      frame.size.width = right - NSMinX(frame);
+    }
+  return frame;
+}
+
 @implementation Eau(EauSegmented)
 
 - (void) drawSegmentedControlSegment: (NSCell *)cell
@@ -23,7 +33,7 @@
       [NSColor colorWithCalibratedWhite: 0.55 alpha: 1], 0.5,
       [NSColor colorWithCalibratedWhite: 0.46 alpha: 1], 1.0, nil];
 
-    CGFloat button2CornerRadius = 4;
+    CGFloat button2CornerRadius = EauSegmentedCornerRadius;
     NSRect button2Rect = cellFrame;
     NSRect button2InnerRect = NSInsetRect(button2Rect, button2CornerRadius, button2CornerRadius);
     NSBezierPath* buttonPath;
@@ -52,19 +62,17 @@
     if(state == GSThemeSelectedState)
       {
         [buttonGradient drawInBezierPath: buttonPath angle: 90];
-        [NSGraphicsContext saveGraphicsState];
-        [buttonPath addClip];
-        NSGradient *innerShadow = [[NSGradient alloc] initWithStartingColor:
-                                       [NSColor colorWithCalibratedWhite: 0 alpha: 0.0]
-                                                                endingColor:
-                                       [NSColor colorWithCalibratedWhite: 0 alpha: 0.35]];
-        [innerShadow drawInRect: NSMakeRect(NSMinX(button2Rect), NSMaxY(button2Rect) - 5,
-                                            NSWidth(button2Rect), 5)
-                          angle: 90];
-        [NSGraphicsContext restoreGraphicsState];
+        /* The shadow is a gradient over the segment's own shape, clear but
+           for its top 5 points: drawn in a rect of its own it ignored the
+           clip and darkened the round corners outside the control. */
+        CGFloat shadowStart = 1.0 - MIN(5.0 / NSHeight(button2Rect), 1.0);
+        NSGradient *innerShadow = [[NSGradient alloc] initWithColorsAndLocations:
+          [NSColor colorWithCalibratedWhite: 0 alpha: 0.0], 0.0,
+          [NSColor colorWithCalibratedWhite: 0 alpha: 0.0], shadowStart,
+          [NSColor colorWithCalibratedWhite: 0 alpha: 0.35], 1.0, nil];
+        [innerShadow drawInBezierPath: buttonPath angle: 90];
       }
     else
       [normalButtongradient drawInBezierPath: buttonPath angle: 90];
-
 }
 @end

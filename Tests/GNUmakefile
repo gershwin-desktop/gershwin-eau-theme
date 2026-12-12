@@ -10,7 +10,7 @@ TEST_TOOL_NAME = t_AlertPanelScrolling t_ButtonSpaceKey \
 	t_EauDrawerGeometry t_ButtonHover t_GrowBoxUnparentedView \
 	t_EauDecorationScale t_SegmentInsetGlyph t_ToolbarGradient \
 	t_TexturedButtonCorners t_AlertPanelTightButton \
-	t_InactiveToolbarControls
+	t_InactiveToolbarControls t_SegmentFillsControl
 
 ADDITIONAL_CPPFLAGS += -I$(GNUSTEP_MAKEFILES)/TestFramework
 
@@ -32,6 +32,7 @@ t_SegmentInsetGlyph_OBJC_FILES = t_SegmentInsetGlyph.m
 t_ToolbarGradient_OBJC_FILES = t_ToolbarGradient.m
 t_TexturedButtonCorners_OBJC_FILES = t_TexturedButtonCorners.m
 t_InactiveToolbarControls_OBJC_FILES = t_InactiveToolbarControls.m
+t_SegmentFillsControl_OBJC_FILES = t_SegmentFillsControl.m
 
 -include GNUmakefile.preamble
 include $(GNUSTEP_MAKEFILES)/test-tool.make
