@@ -19,14 +19,16 @@
    5. Count active tracking sessions and feed scroll-wheel / keyboard
       events into the tracking loop
 
-   The item blink after a click is a look, so it stays in the theme; it asks
-   GBMenuTracking whether a menu is being tracked.
+   6. Blink the chosen item twice before its menu closes (mouse release or
+      Return), as the classic menus did
 */
 
 #import <AppKit/AppKit.h>
+#import <GNUstepGUI/GSDisplayServer.h>
 #import <GNUstepGUI/GSTheme.h>
 #import <objc/runtime.h>
 #import <string.h>
+#import <unistd.h>
 #import <X11/Xlib.h>
 #import <X11/Xutil.h>
 
@@ -488,6 +490,66 @@ static GBMenuScrollManager *_gb_activeScrollManager(void)
   return nil;
 }
 
+/* The deepest menu of the tracked chain that is open on screen.  GNUstep's
+   detachSubmenu doesn't clear _attachedMenu, so attachedMenuView may return a
+   closed submenu: check the submenu window's visibility. */
+static NSMenuView *_gb_deepestOpenMenuView(void)
+{
+  NSMenuView *target = _gb_trackedMenuView;
+  NSMenuView *attached = [target attachedMenuView];
+  while (attached)
+    {
+      NSWindow *w = [attached window];
+      if (!w || ![w isVisible]) break;
+      target = attached;
+      attached = [target attachedMenuView];
+    }
+  return target;
+}
+
+/* Puts what was just drawn on the screen now: the blink waits without
+   running the run loop, which would otherwise flush it. */
+static void _gb_showNow(NSWindow *window)
+{
+  [window display];
+  [window flushWindow];
+  Display *dpy = (Display *)[GSCurrentServer() serverDevice];
+  if (dpy != NULL)
+    {
+      XSync(dpy, False);
+    }
+}
+
+void GBBlinkChosenMenuItem(NSMenuView *view, NSInteger index)
+{
+  NSMenu *menu = [view menu];
+  NSWindow *window = [view window];
+
+  if (view == nil || [view isHorizontal] || window == nil || ![window isVisible]
+      || index < 0 || index >= [menu numberOfItems])
+    {
+      return;
+    }
+  NSMenuItem *item = [menu itemAtIndex: index];
+  /* An item that only opens its submenu runs nothing, so it does not blink. */
+  if ([item isSeparatorItem] || ![item isEnabled] || [item hasSubmenu] || [item action] == NULL)
+    {
+      return;
+    }
+  /* Off and on twice, 60 ms each.  The run loop does not run meanwhile: it
+     would deliver Menu.app's menu updates or the app's timers into a menu
+     that is about to close. */
+  for (int cycle = 0; cycle < 2; cycle++)
+    {
+      [view setHighlightedItemIndex: -1];
+      _gb_showNow(window);
+      usleep(60000);
+      [view setHighlightedItemIndex: index];
+      _gb_showNow(window);
+      usleep(60000);
+    }
+}
+
 static NSEvent* s_gb_nextEventMatchingMask(id self, SEL _cmd, NSUInteger mask, NSDate *date, NSString *mode, BOOL dequeue)
 {
   // During menu tracking, add scroll wheel and keyboard events to the mask
@@ -546,6 +608,27 @@ static NSEvent* s_gb_nextEventMatchingMask(id self, SEL _cmd, NSUInteger mask, N
             }
         }
 
+      /* The release that chooses an item: the tracking loop closes the menu
+         as soon as it gets it, so the item blinks now.  Only when the
+         pointer is on the highlighted item of the deepest open menu; a
+         release on the bar or outside chooses nothing. */
+      if (dequeue && ([event type] == NSLeftMouseUp || [event type] == NSRightMouseUp)
+          && _gb_trackedMenuView)
+        {
+          NSMenuView *target = _gb_deepestOpenMenuView();
+          NSWindow *w = [target window];
+          if (target != nil && w != nil && ![target isHorizontal])
+            {
+              NSPoint p = [target convertPoint: [w convertScreenToBase: [NSEvent mouseLocation]]
+                                      fromView: nil];
+              NSInteger index = [target indexOfItemAtPoint: p];
+              if (index >= 0 && index == [target highlightedItemIndex])
+                {
+                  GBBlinkChosenMenuItem(target, index);
+                }
+            }
+        }
+
       // --- Keyboard navigation (arrows, Enter, Escape) ---
       if ([event type] == NSKeyDown && _gb_trackedMenuView)
         {
@@ -554,15 +637,7 @@ static NSEvent* s_gb_nextEventMatchingMask(id self, SEL _cmd, NSUInteger mask, N
           // attachedMenuView may return a closed submenu.  Check the
           // submenu window's visibility to skip detached-but-not-cleared
           // submenus.
-          NSMenuView *target = _gb_trackedMenuView;
-          NSMenuView *attached = [target attachedMenuView];
-          while (attached)
-            {
-              NSWindow *w = [attached window];
-              if (!w || ![w isVisible]) break; // closed
-              target = attached;
-              attached = [target attachedMenuView];
-            }
+          NSMenuView *target = _gb_deepestOpenMenuView();
           // NSLog(@"GB+Menu: key '%@' tracking=%d target=%@ horiz=%d cur=%ld",
           //       [event characters], _gb_activeTrackingCount,
           //       target, [target isHorizontal],

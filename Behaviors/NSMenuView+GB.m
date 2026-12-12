@@ -339,6 +339,7 @@ static void s_gb_keyDown(id self, SEL _cmd, NSEvent *event)
               }
             else
               {
+                GBBlinkChosenMenuItem(menuView, cur);
                 [[menuView menu] performActionForItemAtIndex: cur];
                 [NSApp abortModal];
               }
