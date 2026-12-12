@@ -247,6 +247,14 @@ void GBTakeDownInAppMenuBar(NSMenu *mainMenu)
   [[GSTheme theme] gb_setMenu: m forWindow: w];
 }
 
+- (void)blinkMenuTitle:(NSString *)title
+{
+  if ([title length] > 0 && [self hidesInAppMenuBarForMenu: [NSApp mainMenu]])
+    {
+      [serverLink blinkMenuTitle: title];
+    }
+}
+
 - (BOOL)hidesInAppMenuBarForMenu:(NSMenu *)menu
 {
   return (menuServerAvailable || gForceExternalMenuByEnv) && ([NSApp mainMenu] == menu);

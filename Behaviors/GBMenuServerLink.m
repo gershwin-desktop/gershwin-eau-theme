@@ -26,7 +26,8 @@ typedef enum
   GBLinkWindowUnregister,
   GBLinkApplicationMenu,
   GBLinkApplicationStates,
-  GBLinkApplicationUnregister
+  GBLinkApplicationUnregister,
+  GBLinkTitleBlink
 } GBLinkKind;
 
 @interface GBLinkUpdate : NSObject
@@ -160,6 +161,8 @@ typedef enum
             }
         }
         break;
+      case GBLinkTitleBlink:
+        break;
     }
 
   /* Latest wins, and goes to the back so the order of different windows'
@@ -196,6 +199,10 @@ typedef enum
       case GBLinkApplicationUnregister:
         key = @"a";
         break;
+      case GBLinkTitleBlink:
+        /* Only the latest shortcut's title is worth showing. */
+        key = @"b";
+        break;
       default:
         key = [@"w" stringByAppendingString: [windowId stringValue]];
         break;
@@ -226,6 +233,12 @@ typedef enum
 - (void) updateApplicationStates: (NSDictionary *)menuData
 {
   [self _put: GBLinkApplicationStates window: nil data: menuData];
+}
+
+- (void) blinkMenuTitle: (NSString *)title
+{
+  [self _put: GBLinkTitleBlink window: nil
+        data: [NSDictionary dictionaryWithObject: title forKey: @"Title"]];
 }
 
 - (void) unregisterApplication
@@ -348,6 +361,10 @@ typedef enum
         break;
       case GBLinkApplicationUnregister:
         [server unregisterApplication: clientName];
+        break;
+      case GBLinkTitleBlink:
+        [server blinkMenuTitle: [u->menuData objectForKey: @"Title"]
+                    clientName: clientName];
         break;
     }
 }

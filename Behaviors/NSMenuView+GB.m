@@ -9,6 +9,7 @@
 // so the theme draws them (Eau: NSMenuView+Eau.m) from GBMenuScrollManager.
 
 #import <AppKit/AppKit.h>
+#import "GBMenuClient.h"
 #import "GBMenuScrollManager.h"
 #import "GBMenuTracking.h"
 #import <AppKit/NSMenuView.h>
@@ -420,6 +421,38 @@ static void s_gb_setHighlightedItemIndex(id self, SEL _cmd, NSInteger index)
     }
 }
 
+/* A key equivalent chose an item (NSMenu -performKeyEquivalent: calls this
+ * for enabled items only).  Upstream highlights the title in the app's own
+ * menu bar and waits 0.1 s so it shows; with Menu.app that bar is off the
+ * screen, so Menu.app is asked to highlight its title instead and the action
+ * runs at once. */
+static void (*s_orig_performActionWithHighlighting)(id, SEL, NSInteger) = NULL;
+
+static void s_gb_performActionWithHighlighting(id self, SEL _cmd, NSInteger index)
+{
+  NSMenu *menu = [(NSMenuView *)self menu];
+  NSMenu *top = menu;
+  NSMenu *parent = [top supermenu];
+  GBMenuClient *client = [GBMenuClient sharedClient];
+
+  while (parent != nil && [parent supermenu] != nil)
+    {
+      top = parent;
+      parent = [parent supermenu];
+    }
+  if (parent == nil || parent != [NSApp mainMenu] || ![client hidesInAppMenuBarForMenu: parent])
+    {
+      s_orig_performActionWithHighlighting(self, _cmd, index);
+      return;
+    }
+  NSInteger topIndex = [parent indexOfItemWithSubmenu: top];
+  if (topIndex >= 0)
+    {
+      [client blinkMenuTitle: [[parent itemAtIndex: topIndex] title]];
+    }
+  [menu performActionForItemAtIndex: index];
+}
+
 #pragma mark - Submenu Positioning
 
 static void GBInstallNSMenuViewSwizzles(void);
@@ -640,6 +673,17 @@ static void GBInstallNSMenuViewSwizzles(void)
         s_orig_setHighlightedItemIndex = (void *)method_getImplementation(m);
         method_setImplementation(m, (IMP)s_gb_setHighlightedItemIndex);
         NSDebugLog(@"NSMenuView+GB: Swizzled setHighlightedItemIndex: for scroll-into-view");
+      }
+  }
+
+  // --- Swizzle performActionWithHighlightingForItemAtIndex: (shortcuts) ---
+  {
+    SEL sel = sel_registerName("performActionWithHighlightingForItemAtIndex:");
+    Method m = class_getInstanceMethod(menuViewClass, sel);
+    if (m)
+      {
+        s_orig_performActionWithHighlighting = (void *)method_getImplementation(m);
+        method_setImplementation(m, (IMP)s_gb_performActionWithHighlighting);
       }
   }
 

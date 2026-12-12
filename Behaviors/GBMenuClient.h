@@ -47,6 +47,9 @@ void GBTakeDownInAppMenuBar(NSMenu *mainMenu);
 - (oneway void)unregisterApplication:(bycopy NSString *)clientName;
 - (oneway void)updateApplicationMenuEnabledStates:(bycopy NSDictionary *)menuData
                                        clientName:(bycopy NSString *)clientName;
+// A key equivalent chose an item of the top-level menu with this title.
+- (oneway void)blinkMenuTitle:(bycopy NSString *)title
+                   clientName:(bycopy NSString *)clientName;
 @end
 
 /* Registers this app as MenuClient.<pid> over Distributed Objects, connects
@@ -78,5 +81,9 @@ void GBTakeDownInAppMenuBar(NSMenu *mainMenu);
 /* Called for -[GSTheme setMenu:forWindow:]: hands the menu to Menu.app, or
  * installs the standard in-window menu when Menu.app cannot take it. */
 - (void)setMenu:(NSMenu *)m forWindow:(NSWindow *)w;
+
+/* A key equivalent chose an item of the main menu: Menu.app highlights the
+ * title of its top-level menu for a moment. */
+- (void)blinkMenuTitle:(NSString *)title;
 
 @end

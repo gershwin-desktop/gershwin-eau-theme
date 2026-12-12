@@ -42,6 +42,9 @@
 - (void) updateApplicationMenu: (NSDictionary *)menuData;
 - (void) updateApplicationStates: (NSDictionary *)menuData;
 - (void) unregisterApplication;
+/* A shortcut chose an item of the menu with this title: Menu.app highlights
+ * the title for a moment. */
+- (void) blinkMenuTitle: (NSString *)title;
 
 /* Waits at most the given time for the unsent updates to go out; for the
  * last message before the app exits. */
