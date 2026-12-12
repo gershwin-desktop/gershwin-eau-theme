@@ -5,7 +5,7 @@ TEST_TOOL_NAME = t_GBMenuSafeTriangle t_GBMenuWindowFilter t_GBFontSubstitution 
 	t_GBPopoverGeometry t_GBFileListing t_GBTableColumnFill t_GBFilePanelClose t_GBTableSortScroll \
 	t_GBTableNavigation t_GBTextKeys t_GBWindowKeys t_GBScrollerOptionClick \
 	t_GBWindowCascade t_GBMenuBuildLayout t_GBMenuInAppBar t_GBSavePanelDefaults \
-	t_GBMenuProcess
+	t_GBMenuProcess t_GBGoToFolder
 
 ADDITIONAL_CPPFLAGS += -I$(GNUSTEP_MAKEFILES)/TestFramework
 
@@ -23,6 +23,7 @@ t_GBMenuBuildLayout_OBJC_FILES = t_GBMenuBuildLayout.m
 t_GBTableColumnFill_OBJC_FILES = t_GBTableColumnFill.m
 t_GBTableSortScroll_OBJC_FILES = t_GBTableSortScroll.m
 t_GBFilePanelClose_OBJC_FILES = t_GBFilePanelClose.m
+t_GBGoToFolder_OBJC_FILES = t_GBGoToFolder.m
 t_GBTableNavigation_OBJC_FILES = t_GBTableNavigation.m
 t_GBTextKeys_OBJC_FILES = t_GBTextKeys.m
 t_GBWindowKeys_OBJC_FILES = t_GBWindowKeys.m

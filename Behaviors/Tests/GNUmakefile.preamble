@@ -111,3 +111,7 @@ t_GBSavePanelDefaults_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 # built with ARC like the bundle.
 t_GBMenuProcess_OBJC_FILES += ../GBMenuRelaunchManager.m
 t_GBMenuProcess_TOOL_LIBS += -lgnustep-base
+
+# Command-Shift-G in the panels of the built GershwinBehaviors bundle, which
+# the test loads at run time; only AppKit is linked.
+t_GBGoToFolder_TOOL_LIBS += -lgnustep-gui -lgnustep-base

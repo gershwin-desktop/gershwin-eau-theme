@@ -38,6 +38,14 @@
 - (void)accessoryViewDidChange;
 /* Command-key shortcuts; YES when one was handled. */
 - (BOOL)performKeyEquivalent:(NSEvent *)event;
+/* Keys the panel's own buttons must not get first (Return and Escape while
+ * the Go to row is shown); YES when the key was handled. */
+- (BOOL)handleKeyDown:(NSEvent *)event;
+/* Puts the toolbar back if the Go to row is shown; the panel calls it
+ * when it is set up for another run. */
+- (void)closeGoToFolderRow;
+/* YES while a panel that is a sheet asks for a path in its toolbar row. */
+- (BOOL)isShowingGoToFolderRow;
 /* Re-reads the mounted volumes shown under Devices. */
 - (void)reloadSidebar;
 @end

@@ -270,6 +270,8 @@
 - (void)_setupForDirectory:(NSString *)path file:(NSString *)filename
 {
   [super _setupForDirectory: path file: filename];
+  /* The panel is shared: a Go to row left open belongs to its last run. */
+  [_chrome closeGoToFolderRow];
   [_chrome directoryDidChange];
   [_chrome settingsDidChange];
 }
@@ -289,6 +291,22 @@
 - (BOOL)performKeyEquivalent:(NSEvent *)event
 {
   return [_chrome performKeyEquivalent: event] || [super performKeyEquivalent: event];
+}
+
+/* The panel is shared: a Go to row left open belongs to this run only. */
+- (void)orderOut:(id)sender
+{
+  [_chrome closeGoToFolderRow];
+  [super orderOut: sender];
+}
+
+- (void)sendEvent:(NSEvent *)event
+{
+  if ([event type] == NSKeyDown && [_chrome handleKeyDown: event])
+    {
+      return;
+    }
+  [super sendEvent: event];
 }
 
 - (void)setAccessoryView:(NSView *)view
@@ -338,6 +356,8 @@
 - (void)_setupForDirectory:(NSString *)path file:(NSString *)filename
 {
   [super _setupForDirectory: path file: filename];
+  /* The panel is shared: a Go to row left open belongs to its last run. */
+  [_chrome closeGoToFolderRow];
   [_chrome directoryDidChange];
   [_chrome settingsDidChange];
 }
@@ -357,6 +377,22 @@
 - (BOOL)performKeyEquivalent:(NSEvent *)event
 {
   return [_chrome performKeyEquivalent: event] || [super performKeyEquivalent: event];
+}
+
+/* The panel is shared: a Go to row left open belongs to this run only. */
+- (void)orderOut:(id)sender
+{
+  [_chrome closeGoToFolderRow];
+  [super orderOut: sender];
+}
+
+- (void)sendEvent:(NSEvent *)event
+{
+  if ([event type] == NSKeyDown && [_chrome handleKeyDown: event])
+    {
+      return;
+    }
+  [super sendEvent: event];
 }
 
 - (void)setAccessoryView:(NSView *)view

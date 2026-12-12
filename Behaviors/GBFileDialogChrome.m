@@ -223,6 +223,10 @@ static NSString *GBReadableSize(unsigned long long bytes)
   NSScrollView *_sidebarScroll;
   NSScrollView *_listScroll;
   NSTextField *_goToField;
+  /* The inline Go to row of a panel that is itself a sheet, and the
+   * toolbar controls it stands in for while it is shown. */
+  NSView *_goToRow;
+  NSArray *_goToCovered;
   NSView *_sidebarFrame;
   NSView *_browserFrame;
   NSView *_listFrame;
@@ -874,6 +878,14 @@ static NSString *GBPlaceForShortcut(NSString *key)
  * H, C, K, A, U for the places the file manager's Go menu offers. */
 - (BOOL)performKeyEquivalent:(NSEvent *)event
 {
+  /* The application offers every key to the panel as a key equivalent
+   * before the panel gets it as an event, so this is where Return and
+   * Escape of the Go to row must be taken from the default and Cancel
+   * buttons. */
+  if ([self handleKeyDown: event])
+    {
+      return YES;
+    }
   NSUInteger mods = [event modifierFlags] &
     (NSCommandKeyMask | NSShiftKeyMask | NSAlternateKeyMask | NSControlKeyMask);
   BOOL shift = (mods & NSShiftKeyMask) != 0;
@@ -916,7 +928,17 @@ static NSString *GBPlaceForShortcut(NSString *key)
     }
   if ([key isEqual: @"g"] && shift)
     {
-      [self showGoToFolderSheet];
+      /* A sheet cannot carry a sheet of its own (it would come up as a
+       * window of its own), so a panel that is a sheet asks in its toolbar
+       * row instead. */
+      if ([_panel sheetParent] != nil)
+        {
+          [self showGoToFolderRow];
+        }
+      else
+        {
+          [self showGoToFolderSheet];
+        }
       return YES;
     }
   if (!expanded)
@@ -1003,12 +1025,174 @@ static NSString *GBPlaceForShortcut(NSString *key)
 
 - (void)goToFolderDidEnd:(NSWindow *)sheet returnCode:(NSInteger)code contextInfo:(void *)info
 {
-  NSString *path = [[_goToField stringValue] stringByExpandingTildeInPath];
+  NSString *typed = [_goToField stringValue];
   [sheet orderOut: nil];
   _goToField = nil;
-  if (code != NSOKButton)
+  if (code == NSOKButton)
+    {
+      [self goToTypedFolder: typed];
+    }
+}
+
+/* The row in place of the toolbar (or of the compact panel's folder popup):
+ * "Go to:" and the path, Return goes there, Escape puts the toolbar back. */
+- (void)showGoToFolderRow
+{
+  if (_goToRow != nil)
+    {
+      [_panel makeFirstResponder: _goToField];
+      return;
+    }
+  NSRect top = [_topView bounds];
+  CGFloat y = NSMaxY(top) - kTopMargin - kFieldHeight;
+  _goToRow = [[NSView alloc] initWithFrame:
+    NSMakeRect(kSideMargin, y, NSWidth(top) - 2 * kSideMargin, kFieldHeight)];
+  [_goToRow setAutoresizingMask: NSViewWidthSizable | NSViewMinYMargin];
+
+  NSTextField *label = [[NSTextField alloc] initWithFrame: NSZeroRect];
+  [label setStringValue: NSLocalizedString(@"Go to:", @"")];
+  [label setBezeled: NO];
+  [label setDrawsBackground: NO];
+  [label setEditable: NO];
+  [label setSelectable: NO];
+  [label sizeToFit];
+  NSRect lf = [label frame];
+  lf.origin = NSMakePoint(0, floor((kFieldHeight - NSHeight(lf)) / 2.0));
+  [label setFrame: lf];
+  [label setAutoresizingMask: NSViewMaxXMargin];
+  [_goToRow addSubview: label];
+
+  CGFloat x = NSMaxX(lf) + kSpace8;
+  _goToField = [[NSTextField alloc] initWithFrame:
+    NSMakeRect(x, 0, NSWidth([_goToRow frame]) - x, kFieldHeight)];
+  [_goToField setAutoresizingMask: NSViewWidthSizable];
+  [_goToField setStringValue: [_directory stringByAbbreviatingWithTildeInPath]];
+  [_goToRow addSubview: _goToField];
+
+  NSMutableArray *covered = [NSMutableArray array];
+  NSView *v;
+  for (v in @[_history, _viewMode, _folderPopUp, _search])
+    {
+      if (v != nil && ![v isHidden])
+        {
+          [covered addObject: v];
+          [v setHidden: YES];
+        }
+    }
+  if (_compactWhere != nil && ![_compactWhere isHidden])
+    {
+      [covered addObject: _compactWhere];
+      [_compactWhere setHidden: YES];
+    }
+  _goToCovered = covered;
+  [_topView addSubview: _goToRow];
+  [_panel makeFirstResponder: _goToField];
+  [_goToField selectText: nil];
+}
+
+- (void)closeGoToFolderRow
+{
+  if (_goToRow == nil)
     {
       return;
+    }
+  BOOL hadFocus = [[_panel firstResponder] isKindOfClass: [NSText class]]
+                  && [(NSText *)[_panel firstResponder] delegate] == (id)_goToField;
+  [_goToRow removeFromSuperview];
+  _goToRow = nil;
+  _goToField = nil;
+  NSView *v;
+  for (v in _goToCovered)
+    {
+      [v setHidden: NO];
+    }
+  _goToCovered = nil;
+  if (hadFocus)
+    {
+      /* Back to what comes next: the name of a save panel, the files of an
+       * open panel. */
+      if (![_form isHidden] && [_panel respondsToSelector: @selector(gbSelectOfferedName)])
+        {
+          [_panel performSelector: @selector(gbSelectOfferedName)];
+        }
+      else if (_expanded && ![_listFrame isHidden])
+        {
+          [_panel makeFirstResponder: _list];
+        }
+      else
+        {
+          [_panel makeFirstResponder: _browser];
+        }
+    }
+}
+
+- (BOOL)isShowingGoToFolderRow
+{
+  return _goToRow != nil;
+}
+
+/* Return and Escape belong to the Go to row while it is shown; otherwise
+ * they would press the panel's own default and Cancel buttons.  Asked from
+ * -performKeyEquivalent: and from the panel's -sendEvent:, whichever sees
+ * the key first. */
+- (BOOL)handleKeyDown:(NSEvent *)event
+{
+  if (_goToRow == nil)
+    {
+      return NO;
+    }
+  NSString *chars = [event charactersIgnoringModifiers];
+  if ([chars length] != 1)
+    {
+      return NO;
+    }
+  unichar ch = [chars characterAtIndex: 0];
+  if (ch == '\r' || ch == '\n' || ch == NSEnterCharacter)
+    {
+      NSString *typed = [_goToField stringValue];
+      NSText *editor = [_panel fieldEditor: NO forObject: _goToField];
+      if (editor != nil && [editor delegate] == (id)_goToField)
+        {
+          typed = [editor string];
+        }
+      if ([self folderForTypedPath: typed] == nil)
+        {
+          /* Left open with the path selected, to be corrected. */
+          NSBeep();
+          if (editor != nil && [editor delegate] == (id)_goToField)
+            {
+              [editor selectAll: nil];
+            }
+          else
+            {
+              [_goToField setStringValue: typed];
+              [_goToField selectText: nil];
+            }
+          return YES;
+        }
+      /* Going there first: with the focus taken from the field first, the
+       * panel stays on the folder it showed. */
+      [self goToTypedFolder: typed];
+      [self closeGoToFolderRow];
+      return YES;
+    }
+  if (ch == 0x1b)
+    {
+      [self closeGoToFolderRow];
+      return YES;
+    }
+  return NO;
+}
+
+/* "~" and names relative to the folder shown are accepted; a path that is
+ * no folder beeps and changes nothing. */
+- (NSString *)folderForTypedPath:(NSString *)typed
+{
+  NSString *path = [[typed stringByTrimmingCharactersInSet:
+                      [NSCharacterSet whitespaceAndNewlineCharacterSet]] stringByExpandingTildeInPath];
+  if ([path length] == 0)
+    {
+      return nil;
     }
   if (![path isAbsolutePath])
     {
@@ -1017,7 +1201,17 @@ static NSString *GBPlaceForShortcut(NSString *key)
   BOOL dir = NO;
   if ([[NSFileManager defaultManager] fileExistsAtPath: path isDirectory: &dir] && dir)
     {
-      [_host gbNavigateToDirectory: [path stringByStandardizingPath]];
+      return [path stringByStandardizingPath];
+    }
+  return nil;
+}
+
+- (void)goToTypedFolder:(NSString *)typed
+{
+  NSString *folder = [self folderForTypedPath: typed];
+  if (folder != nil)
+    {
+      [_host gbNavigateToDirectory: folder];
     }
   else
     {
@@ -1029,6 +1223,7 @@ static NSString *GBPlaceForShortcut(NSString *key)
 
 - (void)disclosureClicked:(id)sender
 {
+  [self closeGoToFolderRow];
   if (_slideTimer != nil)
     {
       /* The button follows the layout it is moving to; ignore it until the
