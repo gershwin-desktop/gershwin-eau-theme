@@ -106,3 +106,8 @@ t_GBMenuInAppBar_TOOL_LIBS += -lgnustep-gui -lgnustep-base -ldispatch
 t_GBSavePanelDefaults_OBJC_FILES += ../GBFileDialogDefaults.m
 t_GBSavePanelDefaults_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 ../GBFileDialogDefaults.m_FILE_FLAGS += -fobjc-arc
+
+# Whether a process named Menu of this user runs, with the relaunch manager
+# built with ARC like the bundle.
+t_GBMenuProcess_OBJC_FILES += ../GBMenuRelaunchManager.m
+t_GBMenuProcess_TOOL_LIBS += -lgnustep-base

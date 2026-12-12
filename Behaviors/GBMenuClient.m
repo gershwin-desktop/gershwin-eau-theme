@@ -159,6 +159,16 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
                                                      clientName: [self _menuClientName]
                                                        delegate: self];
       menuServerAvailable = [serverLink serverFoundWaitingAtMost: 0.25];
+      /* Menu may still be starting (at login, or after it was replaced or
+         restarted) and not have registered its server yet.  While it runs
+         the menu bar is its own: an app that put up its bar now would show
+         a second one under Menu's.  The link reports the server once it
+         answers, and the menus are pushed then. */
+      if (!menuServerAvailable
+          && [[GBMenuRelaunchManager sharedManager] menuProcessIsRunning])
+        {
+          menuServerAvailable = YES;
+        }
 
       // Observe menu changes so Menu.app can stay in sync
       [[NSNotificationCenter defaultCenter]

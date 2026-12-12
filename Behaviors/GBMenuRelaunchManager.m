@@ -6,6 +6,8 @@
 #import <signal.h>
 #import <stdlib.h>
 #import <string.h>
+#import <sys/stat.h>
+#import <pwd.h>
 #import <time.h>
 #import <unistd.h>
 
@@ -62,6 +64,11 @@ static NSString *GBReadlinkTarget(NSString *path);
       _menuLaunchLastAttempt = 0;
     }
   return self;
+}
+
+- (BOOL)menuProcessIsRunning
+{
+  return GBFindMenuPIDInProcFS() > 0 || GBFindMenuPIDWithPS() > 0;
 }
 
 - (BOOL)captureMenuProcessSnapshotIfAvailable
@@ -268,7 +275,12 @@ static pid_t GBFindMenuPIDInProcFS(void)
             {
               continue;
             }
-          if ([[comm stringByTrimmingCharactersInSet:trim] isEqualToString:@"Menu"])
+          /* Only this user's Menu shows this application's menus; another
+             user's (a second login on another display) does not. */
+          struct stat info;
+          if ([[comm stringByTrimmingCharactersInSet:trim] isEqualToString:@"Menu"]
+              && stat([[@"/proc" stringByAppendingPathComponent:entry] fileSystemRepresentation], &info) == 0
+              && info.st_uid == getuid())
             {
               return (pid_t)[entry intValue];
             }
@@ -279,7 +291,16 @@ static pid_t GBFindMenuPIDInProcFS(void)
 
 static pid_t GBFindMenuPIDWithPS(void)
 {
-  FILE *pipe = popen("ps -ax -o pid= -o comm=", "r");
+  /* Systems without /proc (the BSDs): this user's processes only, for the
+     same reason as in the /proc scan. */
+  struct passwd *user = getpwuid(getuid());
+  if (user == NULL || user->pw_name == NULL || strpbrk(user->pw_name, " '\"\\$`;|&<>") != NULL)
+    {
+      return (pid_t)0;
+    }
+  char command[512];
+  snprintf(command, sizeof(command), "ps -x -U %s -o pid= -o comm=", user->pw_name);
+  FILE *pipe = popen(command, "r");
   if (pipe == NULL)
     {
       return (pid_t)0;
