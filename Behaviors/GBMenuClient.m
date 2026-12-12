@@ -435,6 +435,62 @@ void GBTakeDownInAppMenuBar(NSMenu *mainMenu)
   return [NSNumber numberWithUnsignedInt:deviceId];
 }
 
+/* Menu.app draws the menus it shows itself, so an item's icon and a state
+   image of its own travel with the menu as PNG data.  An icon is drawn no
+   larger than the theme's icon box, so it is sent no larger either; the data
+   is kept for each image, since the same menu is sent again and again. */
+static const CGFloat GBMenuIconSide = 18.0;
+
+static NSData *GBMenuImageData(NSImage *image, CGFloat maxSide)
+{
+  static NSMapTable *cache;
+  NSData *data;
+  NSSize size;
+  CGFloat scale;
+  NSBitmapImageRep *rep;
+  NSImage *canvas;
+
+  if (image == nil)
+    {
+      return nil;
+    }
+  if (cache == nil)
+    {
+      cache = [NSMapTable weakToStrongObjectsMapTable];
+    }
+  data = [cache objectForKey: image];
+  if (data != nil)
+    {
+      return data;
+    }
+  size = [image size];
+  if (size.width < 1.0 || size.height < 1.0)
+    {
+      return nil;
+    }
+  scale = MIN(1.0, maxSide / MAX(size.width, size.height));
+  size = NSMakeSize(ceil(size.width * scale), ceil(size.height * scale));
+  canvas = [[NSImage alloc] initWithSize: size];
+  [canvas lockFocus];
+  [image drawInRect: NSMakeRect(0, 0, size.width, size.height)
+           fromRect: NSZeroRect
+          operation: NSCompositeSourceOver
+           fraction: 1.0];
+  rep = [[NSBitmapImageRep alloc]
+          initWithFocusedViewRect: NSMakeRect(0, 0, size.width, size.height)];
+  [canvas unlockFocus];
+  if (rep == nil)
+    {
+      return nil;
+    }
+  data = [rep representationUsingType: NSPNGFileType properties: @{}];
+  if (data != nil)
+    {
+      [cache setObject: data forKey: image];
+    }
+  return data;
+}
+
 - (NSDictionary *)_serializeMenuItem:(NSMenuItem *)item
 {
   if (item == nil)
@@ -455,6 +511,35 @@ void GBTakeDownInAppMenuBar(NSMenu *mainMenu)
   [dict setObject:([item keyEquivalent] ?: @"") forKey:@"keyEquivalent"];
   [dict setObject:[NSNumber numberWithUnsignedInteger:[item keyEquivalentModifierMask]]
            forKey:@"keyEquivalentModifierMask"];
+
+  NSData *imageData = GBMenuImageData([item image], GBMenuIconSide);
+  if (imageData != nil)
+    {
+      [dict setObject:imageData forKey:@"image"];
+    }
+  /* The standard check and dash are Menu.app's own; only an image an
+     application chose for itself is sent. */
+  if ([item onStateImage] != [NSImage imageNamed:@"NSMenuCheckmark"])
+    {
+      NSData *data = GBMenuImageData([item onStateImage], GBMenuIconSide);
+      if (data != nil)
+        {
+          [dict setObject:data forKey:@"onStateImage"];
+        }
+    }
+  if ([item mixedStateImage] != [NSImage imageNamed:@"NSMenuMixedState"])
+    {
+      NSData *data = GBMenuImageData([item mixedStateImage], GBMenuIconSide);
+      if (data != nil)
+        {
+          [dict setObject:data forKey:@"mixedStateImage"];
+        }
+    }
+  NSData *offData = GBMenuImageData([item offStateImage], GBMenuIconSide);
+  if (offData != nil)
+    {
+      [dict setObject:offData forKey:@"offStateImage"];
+    }
 
   if ([item hasSubmenu])
     {
