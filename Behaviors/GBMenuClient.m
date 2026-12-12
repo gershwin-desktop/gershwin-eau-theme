@@ -28,6 +28,10 @@ static NSWindow *gPendingMenuWindow = nil;
 static BOOL gPendingApplicationMenuPush = NO;
 /* Depth of _serializeMenu: calls in progress; see there. */
 static NSUInteger gSerializeDepth = 0;
+/* the enabled states last sent for a window, so the check after each event
+   sends only a change; nil after a whole menu was sent */
+static NSDictionary *gLastStates = nil;
+static NSNumber *gLastStatesWindow = nil;
 
 static BOOL GBEnvironmentContainsAppMenuToken(void)
 {
@@ -203,6 +207,16 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
         addObserver:self
            selector:@selector(menuDidSendAction:)
                name:NSMenuDidSendActionNotification
+             object:nil];
+
+      // After the events of the application (a click that selects something,
+      // typing), its menu items can become valid or invalid without any menu
+      // being used: send the states that changed, so the menu bar shows them
+      // when it is opened.
+      [[NSNotificationCenter defaultCenter]
+        addObserver:self
+           selector:@selector(applicationDidUpdate:)
+               name:NSApplicationDidUpdateNotification
              object:nil];
 
       NSDebugLog(@"GBMenuClient: GNUstep menu IPC initialized (Menu.app %@)",
@@ -639,6 +653,8 @@ void GBTakeDownInAppMenuBar(NSMenu *mainMenu)
   if (menuData != nil)
     {
       [serverLink updateMenu: menuData forWindow: windowId];
+      /* the whole menu carries its states: compare against those from now */
+      gLastStates = nil;
     }
 }
 
@@ -738,6 +754,8 @@ void GBTakeDownInAppMenuBar(NSMenu *mainMenu)
       if (windowData != nil)
         {
           [serverLink updateStates: windowData forWindow: windowId];
+          gLastStates = windowData;
+          gLastStatesWindow = windowId;
         }
     }
 
@@ -780,6 +798,41 @@ void GBTakeDownInAppMenuBar(NSMenu *mainMenu)
              afterDelay:0
                 inModes:@[NSDefaultRunLoopMode, NSEventTrackingRunLoopMode,
                           NSModalPanelRunLoopMode]];
+}
+
+/* The application handled events: once they pause, the states of the key
+   window's menu are validated again and sent if any changed.  Waiting for the
+   pause keeps a drag or fast typing from validating the menus at every
+   event. */
+- (void)applicationDidUpdate:(NSNotification *)note
+{
+  (void)note;
+  [NSObject cancelPreviousPerformRequestsWithTarget:self
+                                           selector:@selector(_pushMenuEnabledStatesIfChanged)
+                                             object:nil];
+  [self performSelector:@selector(_pushMenuEnabledStatesIfChanged)
+             withObject:nil
+             afterDelay:0.15
+                inModes:@[NSDefaultRunLoopMode, NSModalPanelRunLoopMode]];
+}
+
+- (void)_pushMenuEnabledStatesIfChanged
+{
+  NSWindow *keyWindow = [NSApp keyWindow];
+  NSNumber *windowId = keyWindow ? [self _windowIdentifierForWindow:keyWindow] : nil;
+  NSMenu *windowMenu = windowId ? [menuByWindowId objectForKey:windowId] : nil;
+  if (windowMenu == nil)
+    {
+      return;
+    }
+  [self _recursiveMenuUpdate:windowMenu];
+  NSDictionary *states = [self _serializeMenuWithIndexPaths:windowMenu];
+  if (states == nil
+      || ([windowId isEqual:gLastStatesWindow] && [states isEqual:gLastStates]))
+    {
+      return;
+    }
+  [self _pushMenuEnabledStates];
 }
 
 - (void)_recursiveMenuUpdate:(NSMenu *)menu
