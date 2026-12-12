@@ -129,6 +129,18 @@ static CGFloat EauMenuBarTitleInset(NSMenuView *view)
   // Shift by half padding to horizontally center in padded space
   originalRect.origin.x += (EAU_MENU_ITEM_PADDING / 2.0);
 
+  if ([self isKindOfClass: [NSPopUpButtonCell class]]
+      && [(NSPopUpButtonCell *)self arrowPosition] != NSPopUpNoArrow)
+    {
+      /* libs-gui gives a pop-up button's title its whole width, so a long one
+         runs on under the arrows.  It ends before them and is shortened. */
+      CGFloat limit = NSMinX([self imageRectForBounds: cellFrame]) - 4.0;
+      if (NSMaxX(originalRect) > limit)
+        {
+          originalRect.size.width = MAX(0.0, limit - NSMinX(originalRect));
+        }
+    }
+
   NSDebugLog(@"NSMenuItemCell+Eau: eau_titleRectForBounds: returning rect=(%f, %f, %f, %f)",
         originalRect.origin.x, originalRect.origin.y, originalRect.size.width, originalRect.size.height);
 

@@ -139,6 +139,24 @@ static NSRect EauPixelCoveringRect(NSView *view, NSRect rect)
                fraction: 1.0];
       return;
     }
+  /* A pop-up button shortens a title too long for it, with an ellipsis,
+     unless the application chose how itself.  Its title rect is as wide as
+     the title, so the title always stood at its left end; a shortened one
+     leaves room over in the rect and stays there too. */
+  if ([cell isKindOfClass: [NSPopUpButtonCell class]])
+    {
+      if ([cell alignment] != NSLeftTextAlignment)
+        {
+          [cell setAlignment: NSLeftTextAlignment];
+        }
+      NSLineBreakMode mode = [cell lineBreakMode];
+      if (mode != NSLineBreakByTruncatingHead
+          && mode != NSLineBreakByTruncatingMiddle
+          && mode != NSLineBreakByTruncatingTail)
+        {
+          [cell setLineBreakMode: NSLineBreakByTruncatingTail];
+        }
+    }
   [super drawTitleForMenuItemCell: cell
                        withFrame: cellFrame
                           inView: controlView
