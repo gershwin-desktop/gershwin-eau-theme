@@ -334,7 +334,7 @@
 
 - (void)sendEvent:(NSEvent *)event
 {
-  if ([event type] == NSKeyDown && [_chrome handleKeyDown: event])
+  if ([_chrome handleEvent: event])
     {
       return;
     }
@@ -420,7 +420,7 @@
 
 - (void)sendEvent:(NSEvent *)event
 {
-  if ([event type] == NSKeyDown && [_chrome handleKeyDown: event])
+  if ([_chrome handleEvent: event])
     {
       return;
     }

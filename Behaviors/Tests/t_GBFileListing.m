@@ -128,6 +128,48 @@ int main(void)
        "search filter keeps names that contain the text, any case");
   [l setFilter: nil];
 
+  [l setFilter: @"*.TXT"];
+  PASS([names([l entries]) isEqual: ([NSArray arrayWithObjects:
+    @"A.txt", @"b.txt", @"folder", @"num", nil])],
+       "a pattern keeps the names it matches, any case, and the folders (%s)",
+       [[names([l entries]) description] UTF8String]);
+  [l setFilter: @"*.png; *.app"];
+  PASS([names([l entries]) isEqual: ([NSArray arrayWithObjects:
+    @"c.png", @"folder", @"num", @"Thing.app", nil])],
+       "patterns separated by ; each match, a package is matched like a file");
+  [l setFilter: @"?.txt"];
+  PASS([names([l entries]) isEqual: ([NSArray arrayWithObjects:
+    @"A.txt", @"b.txt", @"folder", @"num", nil])], "? stands for one character");
+  [l setFilter: @"*.none"];
+  PASS([names([l entries]) isEqual: ([NSArray arrayWithObjects: @"folder", @"num", nil])],
+       "a pattern nothing matches still shows the folders");
+  [l setFilter: nil];
+  PASS([GBFileListing isFilterPattern: @"*.txt"] && [GBFileListing isFilterPattern: @"a?"]
+       && [GBFileListing isFilterPattern: @"[ab].txt"] && ![GBFileListing isFilterPattern: @"a.txt"],
+       "wildcards make a pattern");
+
+  PASS([[GBFileListing completionForTypedPath: @"fo" base: root] isEqual: @"lder/"],
+       "a folder name is completed with /");
+  PASS([[GBFileListing completionForTypedPath: @"folder" base: root] isEqual: @"/"],
+       "a whole folder name gets its /");
+  PASS([[GBFileListing completionForTypedPath: @"folder/in" base: root] isEqual: @"ner.txt"],
+       "a name inside a folder typed is completed");
+  PASS([[GBFileListing completionForTypedPath:
+          [root stringByAppendingPathComponent: @"c."] base: @"/"] isEqual: @"png"],
+       "an absolute path is completed");
+  PASS([GBFileListing completionForTypedPath: @"b.txt" base: root] == nil,
+       "a whole file name needs nothing more");
+  PASS([GBFileListing completionForTypedPath: @"x" base: root] == nil, "no match, no completion");
+  PASS([GBFileListing completionForTypedPath: @"folder/" base: root] == nil,
+       "nothing is offered before a name is started");
+  PASS([GBFileListing completionForTypedPath: @"*.t" base: root] == nil, "patterns are not completed");
+  PASS([[GBFileListing completionForTypedPath: @".h" base: root] isEqual: @"idden"],
+       "hidden names only for a name started with a dot");
+  PASS([[GBFileListing completionForTypedPath: @"~" base: root] isEqual: @"/"], "~ gets its /");
+  touch(@"Archive/x", @"x");
+  PASS([[GBFileListing completionForTypedPath: @"A" base: root] isEqual: @".txt"],
+       "the first name in sorted order wins");
+
   [l setDirectory: [root stringByAppendingPathComponent: @"nonexistent"]];
   PASS([[l entries] count] == 0, "a missing folder lists nothing");
 

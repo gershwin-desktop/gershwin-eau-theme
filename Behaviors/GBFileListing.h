@@ -36,7 +36,9 @@ typedef enum {
 @property (nonatomic) BOOL allowsOtherFileTypes;
 /* Extensions with or without a leading dot, any case; nil or empty means all. */
 @property (nonatomic, copy) NSArray *allowedFileTypes;
-/* Search text: entries whose name contains it, any case; nil shows all. */
+/* Search text: entries whose name contains it, any case; nil shows all.
+ * A pattern such as "*.txt" (several separated by ";") shows the names it
+ * matches, any case, and every folder, to go on looking in. */
 @property (nonatomic, copy) NSString *filter;
 @property (nonatomic, readonly) GBFileSortKey sortKey;
 @property (nonatomic, readonly) BOOL sortAscending;
@@ -49,4 +51,14 @@ typedef enum {
 + (NSString *)displayNameForPath:(NSString *)path;
 + (NSString *)kindOfPath:(NSString *)path;
 + (BOOL)isPackageAtPath:(NSString *)path;
+
+/* YES for text with a wildcard ("*", "?" or "[") in it. */
++ (BOOL)isFilterPattern:(NSString *)text;
+/* The search above, for one name. */
++ (BOOL)name:(NSString *)name matchesFilter:(NSString *)filter;
+/* What completes a path being typed, or nil: the rest of the first name
+ * (sorted, hidden ones only for a name started with ".") in the folder
+ * typed that begins with the last part typed, with "/" after a folder.
+ * Relative paths start in base; "~" is the home folder. */
++ (NSString *)completionForTypedPath:(NSString *)text base:(NSString *)base;
 @end

@@ -15,7 +15,9 @@
  * in the files starts Go to with it, and Go to a file opens it (open
  * panel) or takes its name (save panel).  The name of a save panel takes
  * paths too: a folder typed is gone to and the name before it comes back,
- * a path to a new file saves it in that folder.
+ * a path to a new file saves it in that folder.  Both fields complete a
+ * path in grey (Tab or Right Arrow takes it, Return goes by what was
+ * typed), and "*.txt" shows the matching files.
  *
  * The keys are events sent through the application, as typed keys arrive.
  * The panels come from the GershwinBehaviors bundle built next to this
@@ -197,6 +199,126 @@ static void typeName(NSSavePanel *panel, NSString *text)
   [editor insertText: text];
 }
 
+static NSString *b(NSString *a)
+{
+  return [a stringByAppendingPathComponent: @"B"];
+}
+
+static NSSearchField *findSearch(NSView *view)
+{
+  NSView *sub;
+  if ([view isKindOfClass: [NSSearchField class]])
+    {
+      return (NSSearchField *)view;
+    }
+  for (sub in [view subviews])
+    {
+      NSSearchField *found = findSearch(sub);
+      if (found != nil)
+        {
+          return found;
+        }
+    }
+  return nil;
+}
+
+/* Types into the field being edited, replacing what it holds, the way
+ * keys do: the field and its delegate hear of the change. */
+static void typeInto(NSWindow *window, NSString *text)
+{
+  NSText *editor = (NSText *)[window firstResponder];
+  if ([editor isKindOfClass: [NSText class]])
+    {
+      [editor selectAll: nil];
+      [editor insertText: text];
+    }
+}
+
+static NSString *editedText(NSWindow *window)
+{
+  NSText *editor = (NSText *)[window firstResponder];
+  return [editor isKindOfClass: [NSText class]] ? [editor string] : nil;
+}
+
+static NSString *rightArrow(void)
+{
+  unichar c = NSRightArrowFunctionKey;
+  return [NSString stringWithCharacters: &c length: 1];
+}
+
+/* A save sheet: the grey typeahead and "*.txt" in the name and in Go to. */
+static void checkTypeahead(NSSavePanel *panel, NSString *name)
+{
+  const char *n = [name UTF8String];
+  NSString *a = [root stringByAppendingPathComponent: @"A"];
+  NSString *typed = [a stringByAppendingPathComponent: @"no"];
+
+  [[findForm([panel contentView]) window] makeFirstResponder: nil];
+  typeName(panel, typed);
+  spin(0.2);
+  PASS([nameIn(panel) isEqual: [typed stringByAppendingString: @"te.txt"]],
+       "%s: a path typed as the name is completed in grey (%s)", n, [nameIn(panel) UTF8String]);
+  PASS(NSEqualRanges([(NSText *)[panel firstResponder] selectedRange],
+                     NSMakeRange([typed length], 0)),
+       "%s: the insertion point stays after what was typed (%s)", n,
+       [NSStringFromRange([(NSText *)[panel firstResponder] selectedRange]) UTF8String]);
+  sendKey(panel, @"\t", @"\t", 0);
+  spin(0.2);
+  PASS([nameIn(panel) isEqual: [a stringByAppendingPathComponent: @"note.txt"]]
+       && [(NSText *)[panel firstResponder] selectedRange].location == [nameIn(panel) length],
+       "%s: Tab takes the completion", n);
+
+  typeName(panel, [a stringByAppendingPathComponent: @"B"]);
+  spin(0.2);
+  PASS([nameIn(panel) isEqual: [b(a) stringByAppendingString: @"/"]],
+       "%s: a folder is completed with /", n);
+  sendKey(panel, @"x", @"x", 0);
+  spin(0.2);
+  PASS([nameIn(panel) isEqual: [b(a) stringByAppendingString: @"x"]],
+       "%s: typing on puts the grey text away (%s)", n, [nameIn(panel) UTF8String]);
+
+  typeName(panel, @"*.txt");
+  pressReturn(panel);
+  spin(0.8);
+  PASS([[findSearch([panel contentView]) stringValue] isEqual: @"*.txt"],
+       "%s: *.txt as the name shows the matching files", n);
+  PASS(![findSearch([panel contentView]) isHiddenOrHasHiddenAncestor],
+       "%s: in the list, with the pattern in the search field", n);
+  PASS([panel isVisible] && [nameIn(panel) isEqual: @"Report.txt"],
+       "%s: saving nothing and keeping the name (%s)", n, [nameIn(panel) UTF8String]);
+
+  commandShiftG(panel);
+  spin(0.2);
+  typeInto(panel, [root stringByAppendingPathComponent: @"A/n"]);
+  spin(0.2);
+  PASS([editedText(panel) isEqual: [a stringByAppendingPathComponent: @"note.txt"]],
+       "%s: the Go to field completes too", n);
+  pressReturn(panel);
+  spin(0.2);
+  PASS(sameFolder([panel directory], root) && findLabel([panel contentView], @"Go to:") != nil
+       && [editedText(panel) isEqual: [a stringByAppendingPathComponent: @"n"]],
+       "%s: Return goes by what was typed, not the grey text (%s)", n,
+       [editedText(panel) UTF8String]);
+  typeInto(panel, [root stringByAppendingPathComponent: @"A/B"]);
+  spin(0.2);
+  sendKey(panel, rightArrow(), rightArrow(), 0);
+  spin(0.2);
+  PASS([editedText(panel) isEqual: [b(a) stringByAppendingString: @"/"]],
+       "%s: Right Arrow takes the completion", n);
+  typeInto(panel, [root stringByAppendingPathComponent: @"A/*.TXT"]);
+  pressReturn(panel);
+  spin(0.4);
+  PASS(sameFolder([panel directory], a)
+       && [[findSearch([panel contentView]) stringValue] isEqual: @"*.TXT"],
+       "%s: Go to a folder and a pattern shows its matching files", n);
+
+  NSSearchField *search = findSearch([panel contentView]);
+  [search setStringValue: @""];
+  [search sendAction: [search action] to: [search target]];
+  [panel setDirectory: root];
+  spin(0.3);
+}
+
 /* A save panel, a sheet or not: paths typed as the name. */
 static void checkNameField(NSSavePanel *panel, NSString *name)
 {
@@ -271,7 +393,7 @@ static void checkSlashOpens(NSSavePanel *panel, NSString *name)
   sheet = [panel attachedSheet];
   keys = sheet != nil ? sheet : (NSWindow *)panel;
   PASS([[keys firstResponder] isKindOfClass: [NSText class]]
-       && [[(NSText *)[keys firstResponder] string] isEqual: @"~"],
+       && [[(NSText *)[keys firstResponder] string] hasPrefix: @"~"],
        "%s: ~ typed in the files starts Go to with ~", n);
   pressEscape(keys);
   spin(0.3);
@@ -558,6 +680,7 @@ static void runSheetNames(NSWindow *parent, NSString *name, BOOL expand)
     }
   [[NSFileManager defaultManager] removeItemAtPath:
     [root stringByAppendingPathComponent: @"A/B/new.txt"] error: NULL];
+  checkTypeahead(panel, name);
   checkNameField(panel, name);
   waitFor(&result);
   PASS(result == NSFileHandlingPanelOKButton

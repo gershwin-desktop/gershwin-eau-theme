@@ -18,7 +18,7 @@
 - (void)gbAccept;
 @end
 
-@interface GBFileDialogChrome : NSObject <NSTableViewDataSource, NSTableViewDelegate>
+@interface GBFileDialogChrome : NSObject <NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate>
 
 - (instancetype)initWithPanel:(NSSavePanel *)panel
                          host:(id<GBFileDialogHost>)host
@@ -41,6 +41,9 @@
 /* Keys the panel's own buttons must not get first (Return and Escape while
  * the Go to row is shown); YES when the key was handled. */
 - (BOOL)handleKeyDown:(NSEvent *)event;
+/* Every event of the panel, before the panel handles it: clicks put the
+ * grey typeahead away, keys go to -handleKeyDown:.  YES: used up. */
+- (BOOL)handleEvent:(NSEvent *)event;
 /* Puts the toolbar back if the Go to row is shown; the panel calls it
  * when it is set up for another run. */
 - (void)closeGoToFolderRow;

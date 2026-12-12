@@ -15,6 +15,7 @@
 #import "GBTheme.h"
 #import "GBThemeHooks+Sheet.h"
 #import "GBFileListing.h"
+#import "GBPathTypeahead.h"
 
 /* Layout constants for the whole dialog; the bundle may not import the
  * theme's metrics, so they live here. */
@@ -207,6 +208,34 @@ static NSString *GBReadableSize(unsigned long long bytes)
 
 @end
 
+/* The Go to the Folder sheet hands its events to the chrome first, for
+ * the grey typeahead of its path field. */
+@interface GBGoToSheet : NSPanel
+@property (nonatomic, weak) GBFileDialogChrome *chrome;
+@end
+
+@interface GBFileDialogChrome (GBGoToSheet)
+- (BOOL)handleGoToSheetEvent:(NSEvent *)event;
+@end
+
+@implementation GBGoToSheet
+
+- (BOOL)performKeyEquivalent:(NSEvent *)event
+{
+  return [_chrome handleGoToSheetEvent: event] || [super performKeyEquivalent: event];
+}
+
+- (void)sendEvent:(NSEvent *)event
+{
+  if ([_chrome handleGoToSheetEvent: event])
+    {
+      return;
+    }
+  [super sendEvent: event];
+}
+
+@end
+
 @implementation GBFileDialogChrome
 {
   __weak NSSavePanel *_panel;
@@ -232,6 +261,9 @@ static NSString *GBReadableSize(unsigned long long bytes)
    * text at its last change. */
   NSString *_nameBeforePath;
   NSString *_lastNameText;
+  /* Grey typeahead in the Go to field and in the save panel's name. */
+  GBPathTypeahead *_goToTypeahead;
+  GBPathTypeahead *_nameTypeahead;
   NSView *_sidebarFrame;
   NSView *_browserFrame;
   NSView *_listFrame;
@@ -288,6 +320,10 @@ static NSString *GBReadableSize(unsigned long long bytes)
       _listing = [[GBFileListing alloc] init];
       _entries = [NSArray array];
       _form = form;
+      if (![panel isKindOfClass: [NSOpenPanel class]])
+        {
+          _nameTypeahead = [[GBPathTypeahead alloc] initWithControl: (NSControl *)form];
+        }
       [panel setMinSize: NSMakeSize(100, 100)];
       [panel setContentSize: NSMakeSize(kExpandedWidth, kExpandedHeight)];
       [self installWithForm: form okButton: okButton];
@@ -761,6 +797,8 @@ static NSArray *GBMountedVolumePaths(void)
       [_forward removeAllObjects];
     }
   _directory = [dir copy];
+  [_nameTypeahead setBaseDirectory: _directory];
+  [_goToTypeahead setBaseDirectory: _directory];
   [_icons removeAllObjects];
   [self refreshFolderPopUp];
   [self selectSidebarRowForDirectory];
@@ -981,7 +1019,7 @@ static NSString *GBPlaceForShortcut(NSString *key)
 - (void)showGoToFolderSheet
 {
   const CGFloat width = 380.0;
-  NSPanel *sheet = [[NSPanel alloc] initWithContentRect: NSMakeRect(0, 0, width, 131)
+  GBGoToSheet *sheet = [[GBGoToSheet alloc] initWithContentRect: NSMakeRect(0, 0, width, 131)
                                               styleMask: NSTitledWindowMask
                                                 backing: NSBackingStoreBuffered
                                                   defer: YES];
@@ -1000,7 +1038,11 @@ static NSString *GBPlaceForShortcut(NSString *key)
   _goToField = [[NSTextField alloc] initWithFrame:
     NSMakeRect(kSideMargin, y, width - 2 * kSideMargin, kFieldHeight)];
   [_goToField setStringValue: [_directory stringByAbbreviatingWithTildeInPath]];
+  [_goToField setDelegate: self];
   [content addSubview: _goToField];
+  [sheet setChrome: self];
+  _goToTypeahead = [[GBPathTypeahead alloc] initWithControl: _goToField];
+  [_goToTypeahead setBaseDirectory: _directory];
 
   NSButton *go = [self pushButton: NSLocalizedString(@"Go", @"") action: @selector(goToFolderGo:)];
   [go setFrame: NSMakeRect(width - kSideMargin - kButtonMinWidth, kBottomMargin,
@@ -1034,6 +1076,7 @@ static NSString *GBPlaceForShortcut(NSString *key)
   NSString *typed = [_goToField stringValue];
   [sheet orderOut: nil];
   _goToField = nil;
+  _goToTypeahead = nil;
   if (code == NSOKButton)
     {
       [self goToTypedFolder: typed];
@@ -1074,7 +1117,10 @@ static NSString *GBPlaceForShortcut(NSString *key)
     NSMakeRect(x, 0, NSWidth([_goToRow frame]) - x, kFieldHeight)];
   [_goToField setAutoresizingMask: NSViewWidthSizable];
   [_goToField setStringValue: [_directory stringByAbbreviatingWithTildeInPath]];
+  [_goToField setDelegate: self];
   [_goToRow addSubview: _goToField];
+  _goToTypeahead = [[GBPathTypeahead alloc] initWithControl: _goToField];
+  [_goToTypeahead setBaseDirectory: _directory];
 
   NSMutableArray *covered = [NSMutableArray array];
   NSView *v;
@@ -1105,6 +1151,8 @@ static NSString *GBPlaceForShortcut(NSString *key)
     }
   BOOL hadFocus = [[_panel firstResponder] isKindOfClass: [NSText class]]
                   && [(NSText *)[_panel firstResponder] delegate] == (id)_goToField;
+  [_goToTypeahead dropSuggestion];
+  _goToTypeahead = nil;
   [_goToRow removeFromSuperview];
   _goToRow = nil;
   _goToField = nil;
@@ -1196,6 +1244,10 @@ static BOOL GBTextIsPath(NSString *text)
  * and from the panel's -sendEvent:, whichever sees the key first. */
 - (BOOL)handleKeyDown:(NSEvent *)event
 {
+  if ([_nameTypeahead handleEvent: event] || [_goToTypeahead handleEvent: event])
+    {
+      return YES;
+    }
   NSString *chars = [event charactersIgnoringModifiers];
   if ([chars length] != 1)
     {
@@ -1218,7 +1270,7 @@ static BOOL GBTextIsPath(NSString *text)
   if (ch == '\r' || ch == '\n' || ch == NSEnterCharacter)
     {
       NSString *typed = [self editedTextOf: _goToField];
-      if ([self targetForTypedPath: typed] == nil)
+      if (![self canGoToTypedText: typed])
         {
           /* Left open with the path selected, to be corrected. */
           NSBeep();
@@ -1269,6 +1321,85 @@ static BOOL GBTextIsPath(NSString *text)
       [editor setString: text];
       [editor setSelectedRange: NSMakeRange([text length], 0)];
     }
+  [_goToTypeahead reset];
+  [_goToTypeahead textDidChange];
+}
+
+/* Every event of the panel: a click puts a suggestion away, keys go to
+ * -handleKeyDown:. */
+- (BOOL)handleEvent:(NSEvent *)event
+{
+  if ([event type] == NSKeyDown)
+    {
+      return [self handleKeyDown: event];
+    }
+  [_nameTypeahead handleEvent: event];
+  [_goToTypeahead handleEvent: event];
+  return NO;
+}
+
+- (BOOL)handleGoToSheetEvent:(NSEvent *)event
+{
+  return [_goToTypeahead handleEvent: event];
+}
+
+- (void)controlTextDidChange:(NSNotification *)note
+{
+  if ([note object] == _goToField)
+    {
+      [_goToTypeahead textDidChange];
+    }
+}
+
+/* A pattern typed ("*.txt", or a folder and one): the folder it is in, the one
+ * shown for a pattern alone, nil for a folder that does not exist or a
+ * text that is no pattern. */
+- (NSString *)folderOfPattern:(NSString *)typed
+{
+  NSString *trimmed = [typed stringByTrimmingCharactersInSet:
+                        [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+  NSRange slash = [trimmed rangeOfString: @"/" options: NSBackwardsSearch];
+  NSString *pattern = slash.location == NSNotFound ? trimmed : [trimmed substringFromIndex: NSMaxRange(slash)];
+  if (![GBFileListing isFilterPattern: pattern])
+    {
+      return nil;
+    }
+  if (slash.location == NSNotFound)
+    {
+      return _directory;
+    }
+  NSString *folder = [self pathForTypedText: [trimmed substringToIndex: NSMaxRange(slash)]];
+  return [self isFolderToEnter: folder] ? folder : nil;
+}
+
+- (BOOL)canGoToTypedText:(NSString *)typed
+{
+  return [self folderOfPattern: typed] != nil || [self targetForTypedPath: typed] != nil;
+}
+
+/* The files matching a pattern, shown in the list through the search
+ * field, where the pattern can be seen and cleared again. */
+- (BOOL)showFilesMatchingTypedPattern:(NSString *)typed
+{
+  NSString *folder = [self folderOfPattern: typed];
+  if (folder == nil)
+    {
+      return NO;
+    }
+  NSString *pattern = [[typed stringByTrimmingCharactersInSet:
+                         [NSCharacterSet whitespaceAndNewlineCharacterSet]] lastPathComponent];
+  if (![folder isEqual: _directory])
+    {
+      [_host gbNavigateToDirectory: folder];
+    }
+  if (!_expanded)
+    {
+      [_disclosure setState: NSOnState];
+      [self disclosureClicked: _disclosure];
+    }
+  [_search setStringValue: pattern];
+  [self searchChanged: _search];
+  return YES;
 }
 
 /* A typed text as a full path: "~" expanded, relative to the folder shown,
@@ -1322,6 +1453,10 @@ static BOOL GBTextIsPath(NSString *text)
  * it in an open panel and makes its name the name of a save panel. */
 - (void)goToTypedFolder:(NSString *)typed
 {
+  if ([self showFilesMatchingTypedPattern: typed])
+    {
+      return;
+    }
   NSString *target = [self targetForTypedPath: typed];
   if (target == nil)
     {
@@ -1385,11 +1520,13 @@ static BOOL GBTextIsPath(NSString *text)
       _nameBeforePath = [_lastNameText copy];
     }
   _lastNameText = [text copy];
+  [_nameTypeahead textDidChange];
 }
 
 /* Puts a name in the name field, the base name selected for typing over. */
 - (void)setName:(NSString *)name
 {
+  [_nameTypeahead reset];
   NSFormCell *cell = [(NSForm *)_form cellAtIndex: 0];
   [cell setStringValue: name];
   NSText *editor = [_panel fieldEditor: NO forObject: _form];
@@ -1415,6 +1552,20 @@ static BOOL GBTextIsPath(NSString *text)
   if (path == nil)
     {
       return NO;
+    }
+  if ([GBFileListing isFilterPattern: [typed lastPathComponent]])
+    {
+      NSString *name = _nameBeforePath ?: @"";
+      if ([self showFilesMatchingTypedPattern: typed])
+        {
+          [self setName: name];
+        }
+      else
+        {
+          NSBeep();
+          [(NSForm *)_form selectTextAtIndex: 0];
+        }
+      return YES;
     }
   BOOL isPath = GBTextIsPath(typed);
   if ([self isFolderToEnter: path])
@@ -1451,6 +1602,7 @@ static BOOL GBTextIsPath(NSString *text)
       return YES;
     }
   [_host gbNavigateToDirectory: folder];
+  [_nameTypeahead reset];
   NSString *name = [path lastPathComponent];
   [[(NSForm *)_form cellAtIndex: 0] setStringValue: name];
   NSText *editor = [_panel fieldEditor: NO forObject: _form];

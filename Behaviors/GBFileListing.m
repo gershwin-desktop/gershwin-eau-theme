@@ -4,6 +4,7 @@
  */
 
 #import "GBFileListing.h"
+#include <fnmatch.h>
 
 /* Directories that applications are normally opened as one file. */
 static NSSet *PackageExtensions(void)
@@ -172,11 +173,6 @@ static NSLocale *NameCollationLocale(void)
         {
           continue;
         }
-      if ([_filter length] > 0 &&
-          [name rangeOfString: _filter options: NSCaseInsensitiveSearch].location == NSNotFound)
-        {
-          continue;
-        }
       NSString *path = [_directory stringByAppendingPathComponent: name];
       NSDictionary *attrs = [fm attributesOfItemAtPath: path error: NULL];
       if (attrs == nil)
@@ -193,6 +189,11 @@ static NSLocale *NameCollationLocale(void)
       e.isNavigable = e.isDirectory && (!e.isPackage || _treatsFilePackagesAsDirectories);
       e.isEnabled = e.isDirectory || [self typeAllowed: name];
       e.kind = [GBFileListing kindOfPath: path];
+      if ([_filter length] > 0 && ![GBFileListing name: name matchesFilter: _filter]
+          && !([GBFileListing isFilterPattern: _filter] && e.isNavigable))
+        {
+          continue;
+        }
       [r addObject: e];
     }
 
@@ -226,6 +227,88 @@ static NSLocale *NameCollationLocale(void)
     return asc ? c : (NSComparisonResult)-c;
   }];
   return r;
+}
+
++ (BOOL)isFilterPattern:(NSString *)text
+{
+  return [text rangeOfCharacterFromSet:
+           [NSCharacterSet characterSetWithCharactersInString: @"*?["]].location != NSNotFound;
+}
+
++ (BOOL)name:(NSString *)name matchesFilter:(NSString *)filter
+{
+  if (![self isFilterPattern: filter])
+    {
+      return [name rangeOfString: filter options: NSCaseInsensitiveSearch].location != NSNotFound;
+    }
+  /* Both sides lower case: FNM_CASEFOLD is not on every system. */
+  const char *n = [[name lowercaseString] fileSystemRepresentation];
+  NSString *pattern;
+  for (pattern in [[filter lowercaseString] componentsSeparatedByString: @";"])
+    {
+      pattern = [pattern stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+      if ([pattern length] > 0 && fnmatch([pattern fileSystemRepresentation], n, 0) == 0)
+        {
+          return YES;
+        }
+    }
+  return NO;
+}
+
++ (NSString *)completionForTypedPath:(NSString *)text base:(NSString *)base
+{
+  if ([text length] == 0 || [self isFilterPattern: text])
+    {
+      return nil;
+    }
+  if ([text isEqual: @"~"])
+    {
+      return @"/";
+    }
+  NSRange slash = [text rangeOfString: @"/" options: NSBackwardsSearch];
+  NSString *folderPart = slash.location == NSNotFound ? @"" : [text substringToIndex: NSMaxRange(slash)];
+  NSString *prefix = slash.location == NSNotFound ? text : [text substringFromIndex: NSMaxRange(slash)];
+  if ([prefix length] == 0)
+    {
+      return nil;
+    }
+  NSString *folder = [folderPart stringByExpandingTildeInPath];
+  if ([folder length] == 0)
+    {
+      folder = base;
+    }
+  else if (![folder isAbsolutePath])
+    {
+      folder = [base stringByAppendingPathComponent: folder];
+    }
+  if (folder == nil)
+    {
+      return nil;
+    }
+  NSFileManager *fm = [NSFileManager defaultManager];
+  NSArray *names = [[fm contentsOfDirectoryAtPath: folder error: NULL]
+                     sortedArrayUsingSelector: @selector(caseInsensitiveCompare:)];
+  BOOL hidden = [prefix hasPrefix: @"."];
+  NSString *name;
+  for (name in names)
+    {
+      if ((!hidden && [name hasPrefix: @"."]) || ![name hasPrefix: prefix])
+        {
+          continue;
+        }
+      BOOL dir = NO;
+      [fm fileExistsAtPath: [folder stringByAppendingPathComponent: name] isDirectory: &dir];
+      NSString *rest = [name substringFromIndex: [prefix length]];
+      if (dir)
+        {
+          rest = [rest stringByAppendingString: @"/"];
+        }
+      if ([rest length] > 0)
+        {
+          return rest;
+        }
+    }
+  return nil;
 }
 
 @end
