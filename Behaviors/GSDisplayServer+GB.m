@@ -34,6 +34,7 @@
  * should set _NET_WM_WINDOW_TYPE_POPUP_MENU for NSPopUpMenuWindowLevel.
  */
 
+#import "GBClickOrdering.h"
 #import <AppKit/AppKit.h>
 #import <GNUstepGUI/GSDisplayServer.h>
 #import <objc/runtime.h>
@@ -407,6 +408,9 @@ static void GBSwizzle(Class serverClass, Class category, SEL origSel, SEL swizSe
   if (op != NSWindowOut)
     {
       GBMarkAttachedWindow(self, winNum);
+      /* Before the window shows, so the window manager knows about it
+       * when the first click arrives. */
+      GBClickOrderingMarkWindow(self, winNum);
     }
   /* Call original (swizzled) */
   [self gb_orderwindow: op : otherWin : winNum];

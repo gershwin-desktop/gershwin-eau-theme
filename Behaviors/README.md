@@ -32,6 +32,7 @@ saying what should change there.
 | Default button (Return), button Space/Return keys | `NSWindow+GBDefaultButton.m`, `NSButton+GB`, `NSButtonCell+GB` |
 | Focus-ring visibility policy (show after Tab, hide after a click) | `NSWindow+GBFocusRing.m` |
 | Window ordering hooks and dialog diagnostics | `NSWindow+GBOrdering.m` |
+| A click into a window behind comes forward on the release when the view under it asks to wait (`-shouldDelayWindowOrderingForEvent:`, YES in a text view's selection); a drag started meanwhile (`-preventWindowOrdering`, which libs-gui leaves empty) keeps it behind, so an item is dragged out of a window behind into the one in front; other clicks order on the press. Document windows carry `_GW_ORDERS_ON_CLICK` so the window manager leaves their content clicks to the application | `NSWindow+GBClickOrdering.m`, `GBClickOrdering.h` |
 | Workspace `GWDialog` keyboard handling | `GWDialog+GB.m` |
 | Text editing keys (Cmd-A/C/V/X/Z, Tab in field editors), Esc clears a search field; Command-arrows go to the ends of the line and the text, Option-Up and Option-Down by paragraph, Option-Delete, Option-Forward Delete and Command-Delete delete a word or back to the start of the line, Home and End scroll, Command-E, Command-G and Command-Shift-G find the selection again | `NSTextView+GB.m`, `NSSearchField+GB.m` |
 | Alert sound for `NSBeep`, system sound playback | `NSBeep+GB.m`, `GBSound` |
@@ -135,6 +136,17 @@ has to honour, on a window whose hints change after it was created
 
 With another backend, or a WM that ignores these, sheets still work but may
 be framed or stack apart from the parent.
+
+## Window manager requirement for clicks into a window behind
+
+A document window carries `_GW_ORDERS_ON_CLICK` (CARDINAL 1, written in
+`GSDisplayServer+GB.m` as it is ordered in; removed when it no longer
+qualifies).  The WM must then neither raise nor focus that window on a
+button 1 press into its content: the application brings it forward and asks
+for the focus with `_NET_ACTIVE_WINDOW` itself, on the press or on the
+release, or not at all when a drag starts.  Title bar and border clicks stay
+with the WM.  A WM that ignores the property raises on the press as before,
+so a drag out of a window behind then covers the window in front.
 
 ## Loading
 
