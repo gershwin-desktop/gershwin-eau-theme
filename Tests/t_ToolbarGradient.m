@@ -10,6 +10,10 @@
  *  2. Its bottom edge is a one pixel hairline in the grid color.
  *  3. Redrawing part of the toolbar gives the same pixels as drawing all
  *     of it: the gradient spans the whole toolbar, not the redrawn part.
+ *  4. Only the key window's toolbar has the gradient; another window's is
+ *     flat window gray, with the same hairline.
+ *  5. A window's toolbar is redrawn when the window becomes or stops
+ *     being key.
  *
  * Run with the theme under test, on a scratch display:
  *   DISPLAY=:97 ./obj/t_ToolbarGradient -GSTheme $PWD/../Eau.theme
@@ -32,6 +36,21 @@
                              frame: [self frame]
                         borderMask: GSToolbarViewBottomBorder];
 }
+@end
+
+/* A borderless window can be key only if it says so. */
+@interface KeyableWindow : NSWindow
+@end
+
+@implementation KeyableWindow
+- (BOOL) canBecomeKeyWindow
+{
+  return YES;
+}
+@end
+
+@interface NSToolbar (TestToolbarView)
+- (GSToolbarView *) _toolbarView;
 @end
 
 /* Longer than a tagged small string: a file whose string literals all fit
@@ -68,12 +87,15 @@ int main(void)
   NSWindow *window;
   BarView *view;
   NSBitmapImageRep *full, *part;
-  int grid;
+  int grid, flat;
+  NSWindow *titled;
+  NSToolbar *toolbar;
+  GSToolbarView *barView;
 
   [NSApplication sharedApplication];
 
   START_SET("toolbar background")
-  window = [[NSWindow alloc]
+  window = [[KeyableWindow alloc]
     initWithContentRect: NSMakeRect(100, 100, kWidth, kHeight)
               styleMask: NSBorderlessWindowMask
                 backing: NSBackingStoreBuffered
@@ -82,6 +104,7 @@ int main(void)
   [window setTitle: kWindowTitle];
   [[window contentView] addSubview: view];
   [window orderFront: nil];
+  [window makeKeyWindow];
 
   full = capture(view, [view bounds]);
   grid = (int)lround([[[NSColor gridColor]
@@ -103,7 +126,39 @@ int main(void)
   PASS(grayAt(part, 0) == grayAt(full, 0) && grayAt(part, kHeight / 4) == grayAt(full, kHeight / 4),
     "redrawing part of it draws the same gradient (%d, %d)",
     grayAt(part, 0), grayAt(part, kHeight / 4));
+
+  [window resignKeyWindow];
+  full = capture(view, [view bounds]);
+  flat = (int)lround([[[NSColor windowBackgroundColor]
+    colorUsingColorSpaceName: NSCalibratedWhiteColorSpace] whiteComponent] * 255.0);
+  PASS(grayAt(full, 0) == flat && grayAt(full, kHeight - 2) == flat,
+    "a window that is not key has a flat window gray toolbar (%d, %d, want %d)",
+    grayAt(full, 0), grayAt(full, kHeight - 2), flat);
+  PASS(abs(grayAt(full, kHeight - 1) - grid) <= 1,
+    "with the same hairline at its bottom edge (%d, want %d)",
+    grayAt(full, kHeight - 1), grid);
   END_SET("toolbar background")
+
+  START_SET("toolbar redrawn on key changes")
+  titled = [[NSWindow alloc]
+    initWithContentRect: NSMakeRect(300, 100, 200, 100)
+              styleMask: NSTitledWindowMask
+                backing: NSBackingStoreBuffered
+                  defer: NO];
+  toolbar = [[NSToolbar alloc] initWithIdentifier: kWindowTitle];
+  [titled setTitle: kWindowTitle];
+  [titled setToolbar: toolbar];
+  [titled orderFront: nil];
+  barView = [toolbar _toolbarView];
+
+  [titled makeKeyWindow];
+  [titled display];
+  [titled resignKeyWindow];
+  PASS([barView needsDisplay], "a toolbar is redrawn when its window stops being key");
+  [titled display];
+  [titled makeKeyWindow];
+  PASS([barView needsDisplay], "a toolbar is redrawn when its window becomes key");
+  END_SET("toolbar redrawn on key changes")
 
   [arp release];
   return 0;
