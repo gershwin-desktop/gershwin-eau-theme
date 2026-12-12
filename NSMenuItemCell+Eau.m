@@ -40,6 +40,15 @@ static NSRect EauPixelAlignedImageRect(NSView *view, NSPoint origin, NSSize size
   return rect;
 }
 
+/* How far a dropdown's titles stand in from its left edge: the menu's
+   border, the view's edge padding and half the item padding.  A menu bar
+   title gets the same on both sides, and its menu opens at its left edge,
+   so the title stands over the titles of its items. */
+static CGFloat EauMenuBarTitleInset(NSMenuView *view)
+{
+  return 1.0 + [view horizontalEdgePadding] + EAU_MENU_ITEM_PADDING / 2.0;
+}
+
 @implementation NSMenuItemCell (EauSwizzling)
 
 // Swizzled implementation for titleWidth - adds padding
@@ -53,7 +62,16 @@ static NSRect EauPixelAlignedImageRect(NSView *view, NSPoint origin, NSSize size
   if (!EauThemeIsActive())
     return originalWidth;
 
-  paddedWidth = originalWidth + EAU_MENU_ITEM_PADDING;
+  if ([[self menuView] isHorizontal])
+    {
+      /* The menu view adds its edge padding on both sides itself. */
+      paddedWidth = originalWidth + 2.0 * (EauMenuBarTitleInset([self menuView])
+                                           - [[self menuView] horizontalEdgePadding]);
+    }
+  else
+    {
+      paddedWidth = originalWidth + EAU_MENU_ITEM_PADDING;
+    }
 
   NSDebugLog(@"NSMenuItemCell+Eau: eau_titleWidth originalWidth=%f paddedWidth=%f", originalWidth, paddedWidth);
 
@@ -91,6 +109,17 @@ static NSRect EauPixelAlignedImageRect(NSView *view, NSPoint origin, NSSize size
           originalRect.origin.x -= delta;
           originalRect.size.width += delta;
         }
+    }
+
+  if ([[self menuView] isHorizontal] && image == nil && [title length] > 0)
+    {
+      /* Centered, so a menu bar title has as much highlight on its right as
+         on its left, and with the bar's padding that puts it straight above
+         the titles of its own menu. */
+      CGFloat textWidth = [self eau_titleWidth];
+      originalRect.origin.x = floor(NSMidX(cellFrame) - textWidth / 2.0 + 0.5);
+      originalRect.size.width = textWidth;
+      return originalRect;
     }
 
   // Shift by half padding to horizontally center in padded space
