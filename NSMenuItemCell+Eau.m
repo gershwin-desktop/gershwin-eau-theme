@@ -142,19 +142,27 @@ NSColor *EauDisabledMenuTextColor(void)
 
 /* Dark artwork keeps its black next to a gray disabled title, so a copy painted
    in the title's gray stands in for it. */
-NSImage *EauDisabledCopy(NSImage *image)
+/* A copy of one-color artwork painted in another color, kept for the next
+   time the same artwork is drawn in that color. */
+static NSImage *EauTintedCopy(NSImage *image, NSColor *color)
 {
   static NSMutableDictionary *cache;
-  NSValue *key = [NSValue valueWithNonretainedObject: image];
-  NSImage *copy = [cache objectForKey: key];
+  NSString *key;
+  NSImage *copy;
 
-  if (image == nil || copy != nil)
+  if (image == nil)
     {
-      return copy != nil ? copy : image;
+      return nil;
+    }
+  key = [NSString stringWithFormat: @"%p %@", (void *)image, color];
+  copy = [cache objectForKey: key];
+  if (copy != nil)
+    {
+      return copy;
     }
   copy = [[NSImage alloc] initWithSize: [image size]];
   [copy lockFocus];
-  [EauDisabledMenuTextColor() set];
+  [color set];
   NSRectFill(NSMakeRect(0, 0, [image size].width, [image size].height));
   [image drawAtPoint: NSZeroPoint fromRect: NSZeroRect
            operation: NSCompositeDestinationIn fraction: 1.0];
@@ -167,6 +175,79 @@ NSImage *EauDisabledCopy(NSImage *image)
   return copy;
 }
 
+/* A disabled icon is drawn in the gray of a disabled title: every pixel
+   keeps its alpha and takes a gray between the title's gray (for black) and
+   white (for white), so one-color artwork matches the title exactly and a
+   colored icon keeps its shape and shading, only in gray. */
+NSImage *EauDisabledIconCopy(NSImage *image)
+{
+  static NSMapTable *cache;
+  NSImage *copy;
+  NSSize size;
+  NSBitmapImageRep *rep;
+  CGFloat gray = [[EauDisabledMenuTextColor()
+                    colorUsingColorSpaceName: NSCalibratedWhiteColorSpace] whiteComponent];
+  NSInteger x, y, wide, high;
+
+  if (image == nil)
+    {
+      return nil;
+    }
+  if (cache == nil)
+    {
+      cache = [NSMapTable weakToStrongObjectsMapTable];
+    }
+  copy = [cache objectForKey: image];
+  if (copy != nil)
+    {
+      return copy;
+    }
+  size = [image size];
+  wide = (NSInteger)ceil(size.width);
+  high = (NSInteger)ceil(size.height);
+  if (wide < 1 || high < 1)
+    {
+      return image;
+    }
+  copy = [[NSImage alloc] initWithSize: NSMakeSize(wide, high)];
+  [copy lockFocus];
+  [image drawInRect: NSMakeRect(0, 0, wide, high)
+           fromRect: NSZeroRect
+          operation: NSCompositeSourceOver
+           fraction: 1.0];
+  rep = [[NSBitmapImageRep alloc]
+          initWithFocusedViewRect: NSMakeRect(0, 0, wide, high)];
+  [copy unlockFocus];
+  if (rep == nil)
+    {
+      return image;
+    }
+  for (y = 0; y < high; y++)
+    {
+      for (x = 0; x < wide; x++)
+        {
+          NSColor *c = [[rep colorAtX: x y: y]
+                         colorUsingColorSpaceName: NSDeviceRGBColorSpace];
+          CGFloat alpha = [c alphaComponent];
+          CGFloat light;
+
+          if (c == nil || alpha <= 0.0)
+            {
+              continue;
+            }
+          light = 0.299 * [c redComponent] + 0.587 * [c greenComponent]
+                  + 0.114 * [c blueComponent];
+          light = gray + (1.0 - gray) * light;
+          [rep setColor: [NSColor colorWithDeviceRed: light green: light blue: light alpha: alpha]
+                    atX: x
+                      y: y];
+        }
+    }
+  copy = [[NSImage alloc] initWithSize: size];
+  [copy addRepresentation: rep];
+  [cache setObject: copy forKey: image];
+  return copy;
+}
 
 // Swizzled implementation for textColor - returns lighter grey for disabled menu items
 - (NSColor *)eau_textColor {
@@ -185,49 +266,82 @@ NSImage *EauDisabledCopy(NSImage *image)
 - (void)eau_drawStateImageWithFrame:(NSRect)cellFrame inView:(NSView*)controlView
 {
   NSMenuItem *item = [self menuItem];
-  NSImage *check = [NSImage imageNamed: @"NSMenuCheckmark"];
   NSImage *image;
+  BOOL isCheck, isDash;
   NSRect titleRect;
-  NSFont *font;
-  CGFloat textHeight, baseline, left;
+  CGFloat contentLeft;
   NSSize size;
   NSPoint origin;
 
-  if (!EauThemeIsActive() || [[self menuView] isHorizontal]
-      || [item state] != NSOnState || check == nil
-      || [item onStateImage] != check)
+  switch ([item state])
+    {
+      case NSOnState:
+        image = [item onStateImage];
+        break;
+      case NSMixedState:
+        image = [item mixedStateImage];
+        break;
+      default:
+        image = [item offStateImage];
+        break;
+    }
+  if (!EauThemeIsActive() || image == nil || [[self menuView] isHorizontal])
     {
       [self eau_drawStateImageWithFrame: cellFrame inView: controlView];
       return;
     }
-  image = check;
-  if ([self isHighlighted] && [NSImage imageNamed: @"NSHighlightedMenuCheckmark"] != nil)
+  isCheck = (image == [NSImage imageNamed: @"NSMenuCheckmark"]);
+  isDash = (image == [NSImage imageNamed: @"NSMenuMixedState"]);
+
+  /* A state image is gray beside a disabled title; the check and the dash,
+     black artwork, turn white on the highlight like the title. */
+  if (![self isEnabled])
+    {
+      image = EauDisabledIconCopy(image);
+    }
+  else if ([self isHighlighted] && isCheck
+           && [NSImage imageNamed: @"NSHighlightedMenuCheckmark"] != nil)
     {
       image = [NSImage imageNamed: @"NSHighlightedMenuCheckmark"];
     }
+  else if ([self isHighlighted] && isDash)
+    {
+      image = EauTintedCopy(image, [NSColor whiteColor]);
+    }
 
-  /* libs-gui puts the check at the left end of its column and centers it on
-     the row, which leaves it against the menu's edge, far from its title and
-     a point above the title's baseline.  It stands in the middle of the space
-     before the title instead, its tip on the baseline. */
+  /* libs-gui puts a state image at the left end of its column, against the
+     menu's edge and far from its title.  It stands in the middle of the space
+     before the title (or the title's icon) instead. */
   cellFrame = [self drawingRectForBounds: cellFrame];
   titleRect = [self titleRectForBounds: cellFrame];
-  font = [self font] != nil ? [self font] : [NSFont menuFontOfSize: 0];
-  textHeight = [@"X" sizeWithAttributes: @{ NSFontAttributeName: font }].height;
-  size = [image size];
-  left = NSMinX(cellFrame);
-  origin.x = (left + NSMinX(titleRect)) / 2.0 - size.width / 2.0;
-  /* The title is centered on its rect the way -_drawAttributedText:inFrame:
-     does it, with its first baseline an ascender below the top. */
-  if ([controlView isFlipped])
+  contentLeft = NSMinX(titleRect);
+  if ([item image] != nil && [self imageWidth] > 0.0)
     {
-      baseline = NSMidY(titleRect) - textHeight / 2.0 + [font ascender];
-      origin.y = baseline + EAU_CHECKMARK_ROWS_BELOW_TIP - size.height;
+      /* An icon stands before the title; the state image goes before it. */
+      contentLeft = MIN(contentLeft, NSMinX([self imageRectForBounds: cellFrame]));
     }
-  else
+  size = [image size];
+  origin.x = (NSMinX(cellFrame) + contentLeft) / 2.0 - size.width / 2.0;
+  origin.y = NSMidY(cellFrame) - size.height / 2.0;
+  if (isCheck)
     {
-      baseline = NSMidY(titleRect) + textHeight / 2.0 - [font ascender];
-      origin.y = baseline - EAU_CHECKMARK_ROWS_BELOW_TIP;
+      /* Centered on the row the check stands a point above the title's
+         baseline; its tip goes on the baseline, found the way
+         -_drawAttributedText:inFrame: centers the title on its rect. */
+      NSFont *font = [self font] != nil ? [self font] : [NSFont menuFontOfSize: 0];
+      CGFloat textHeight = [@"X" sizeWithAttributes: @{ NSFontAttributeName: font }].height;
+      CGFloat baseline;
+
+      if ([controlView isFlipped])
+        {
+          baseline = NSMidY(titleRect) - textHeight / 2.0 + [font ascender];
+          origin.y = baseline + EAU_CHECKMARK_ROWS_BELOW_TIP - size.height;
+        }
+      else
+        {
+          baseline = NSMidY(titleRect) + textHeight / 2.0 - [font ascender];
+          origin.y = baseline - EAU_CHECKMARK_ROWS_BELOW_TIP;
+        }
     }
   [image drawInRect: EauPixelAlignedImageRect(controlView, origin, size)
            fromRect: NSZeroRect
@@ -242,11 +356,11 @@ NSImage *EauDisabledCopy(NSImage *image)
   NSString *title = [item title];
   if (image && EauThemeIsActive())
     {
-      /* A pop-up button's arrow is dark artwork; disabled, it takes the gray
-         of the title beside it. */
-      if (![self isEnabled] && [self isKindOfClass: [NSPopUpButtonCell class]])
+      /* A disabled item's icon, and a pop-up button's arrow, take the gray
+         of the title beside them. */
+      if (![self isEnabled])
         {
-          image = EauDisabledCopy(image);
+          image = EauDisabledIconCopy(image);
         }
       NSSize imgSize = [image size];
       if (!title || [title length] == 0)

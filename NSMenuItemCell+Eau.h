@@ -10,5 +10,5 @@
 /* The gray a disabled menu item title is drawn in; arrows next to it match. */
 NSColor *EauDisabledMenuTextColor(void);
 
-/* A copy of a dark glyph painted in that gray. */
-NSImage *EauDisabledCopy(NSImage *image);
+/* A copy of an icon in that gray, for a disabled item. */
+NSImage *EauDisabledIconCopy(NSImage *image);
