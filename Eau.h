@@ -69,9 +69,14 @@ void EauRaiseFocusOverlayInWindow(NSWindow *win);
 void EauRegisterButtonShadow(NSView *button, NSRect frameInButton, CGFloat radius);
 void EauRemoveShadowOverlayFromWindow(NSWindow *window);
 
+/* Whether a window's toolbar is drawn as the one being worked in: the key
+ * window's, and the main window's while a panel takes the keys
+ * (Eau+Toolbar.m). */
+BOOL EauToolbarWindowIsActive(NSWindow *window);
+
 /* Fade a control just drawn in frame toward the flat toolbar behind it when
- * the control is in the toolbar of a window that is not key, so the toolbar
- * of the window being worked in stands out (Eau+Toolbar.m). */
+ * the control is in the toolbar of a window that is not active, so the
+ * toolbar of the window being worked in stands out (Eau+Toolbar.m). */
 void EauFadeControlInInactiveToolbar(NSView *control, NSRect frame);
 
 /* Drawing helpers — declared in Eau+Drawings.h category interface,

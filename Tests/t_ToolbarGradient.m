@@ -10,10 +10,11 @@
  *  2. Its bottom edge is a one pixel hairline in the grid color.
  *  3. Redrawing part of the toolbar gives the same pixels as drawing all
  *     of it: the gradient spans the whole toolbar, not the redrawn part.
- *  4. Only the key window's toolbar has the gradient; another window's is
- *     flat window gray, with the same hairline.
+ *  4. Only the toolbar of the key or the main window has the gradient;
+ *     another window's is flat window gray, with the same hairline.  The
+ *     main window keeps it while a panel takes the keys.
  *  5. A window's toolbar is redrawn when the window becomes or stops
- *     being key.
+ *     being key or main.
  *
  * Run with the theme under test, on a scratch display:
  *   DISPLAY=:97 ./obj/t_ToolbarGradient -GSTheme $PWD/../Eau.theme
@@ -38,12 +39,17 @@
 }
 @end
 
-/* A borderless window can be key only if it says so. */
+/* A borderless window can be key or main only if it says so. */
 @interface KeyableWindow : NSWindow
 @end
 
 @implementation KeyableWindow
 - (BOOL) canBecomeKeyWindow
+{
+  return YES;
+}
+
+- (BOOL) canBecomeMainWindow
 {
   return YES;
 }
@@ -127,7 +133,13 @@ int main(void)
     "redrawing part of it draws the same gradient (%d, %d)",
     grayAt(part, 0), grayAt(part, kHeight / 4));
 
+  [window makeMainWindow];
   [window resignKeyWindow];
+  part = capture(view, [view bounds]);
+  PASS(grayAt(part, 0) == grayAt(full, 0) && grayAt(part, kHeight - 2) == grayAt(full, kHeight - 2),
+    "the main window keeps the gradient while another window takes the keys (%d, %d)",
+    grayAt(part, 0), grayAt(part, kHeight - 2));
+  [window resignMainWindow];
   full = capture(view, [view bounds]);
   flat = (int)lround([[[NSColor windowBackgroundColor]
     colorUsingColorSpaceName: NSCalibratedWhiteColorSpace] whiteComponent] * 255.0);
@@ -158,6 +170,12 @@ int main(void)
   [titled display];
   [titled makeKeyWindow];
   PASS([barView needsDisplay], "a toolbar is redrawn when its window becomes key");
+  [titled display];
+  [titled makeMainWindow];
+  PASS([barView needsDisplay], "a toolbar is redrawn when its window becomes main");
+  [titled display];
+  [titled resignMainWindow];
+  PASS([barView needsDisplay], "a toolbar is redrawn when its window stops being main");
   END_SET("toolbar redrawn on key changes")
 
   [arp release];

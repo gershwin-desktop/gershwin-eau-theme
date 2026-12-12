@@ -12,7 +12,10 @@
  * GSTheme's default toolbar background is clear, which let the white
  * behind the toolbar show through, so a toolbar looked like part of the
  * content area rather than of the window.
- * Only the key window's toolbar has the gradient: the others are flat
+ * Only the toolbar of the window being worked in has the gradient: the
+ * key window's, or the main window's while an inspector or other panel
+ * takes the keys, as its title bar keeps looking active then.  The others
+ * are flat
  * window gray, as their title bars are, so the window being worked in
  * stands out from the ones behind it.  Their bordered controls and search
  * fields are faded toward that gray as well, lighter but still clearly
@@ -20,6 +23,7 @@
 
 #import "Eau.h"
 #import <GNUstepGUI/GSToolbarView.h>
+#import <objc/runtime.h>
 
 /* the button (or view holder) an item shows in the toolbar */
 @interface NSToolbarItem (EauToolbarBackView)
@@ -31,8 +35,8 @@
 - (GSToolbarView *) _toolbarView;
 @end
 
-/* The toolbar's look follows whether its window is key, so it is redrawn
- * whenever that changes. */
+/* The toolbar's look follows whether its window is key or main, so it is
+ * redrawn whenever either changes. */
 @interface EauToolbarRedrawer : NSObject
 @end
 
@@ -49,6 +53,14 @@
   [nc addObserver: self
          selector: @selector(windowKeyStateChanged:)
              name: NSWindowDidResignKeyNotification
+           object: nil];
+  [nc addObserver: self
+         selector: @selector(windowKeyStateChanged:)
+             name: NSWindowDidBecomeMainNotification
+           object: nil];
+  [nc addObserver: self
+         selector: @selector(windowKeyStateChanged:)
+             name: NSWindowDidResignMainNotification
            object: nil];
 }
 
@@ -69,13 +81,19 @@
  * toward the toolbar: its label stays much darker than a disabled one. */
 static const CGFloat EauInactiveToolbarControlFade = 0.35;
 
+BOOL
+EauToolbarWindowIsActive(NSWindow *window)
+{
+  return [window isKeyWindow] || [window isMainWindow];
+}
+
 void
 EauFadeControlInInactiveToolbar(NSView *control, NSRect frame)
 {
   NSWindow *window = [control window];
   NSView *ancestor;
 
-  if (!EauThemeIsActive() || window == nil || [window isKeyWindow])
+  if (!EauThemeIsActive() || window == nil || EauToolbarWindowIsActive(window))
     {
       return;
     }
@@ -158,7 +176,7 @@ EauDrawSelectedToolbarItem(GSToolbarView *view, CGFloat height)
    * over only the redrawn part would show a seam where it meets the rest. */
   [NSGraphicsContext saveGraphicsState];
   NSRectClip(aRect);
-  if ([[view window] isKeyWindow])
+  if (EauToolbarWindowIsActive([view window]))
     {
       NSGradient *gradient =
         [[NSGradient alloc] initWithStartingColor: [NSColor colorWithCalibratedWhite: 0.82 alpha: 1.0]
@@ -192,6 +210,39 @@ EauDrawSelectedToolbarItem(GSToolbarView *view, CGFloat height)
   if (borderMask & GSToolbarViewRightBorder)
     {
       NSRectFill(NSMakeRect(width - 1, 0, 1, height));
+    }
+}
+
+@end
+
+/* The text being typed into a search field in a toolbar is drawn by the
+ * field editor, a text view over the field, after the field itself, so it
+ * is faded here as the field is. */
+@interface NSTextView (EauToolbarFieldEditor)
+- (void) eau_drawRect: (NSRect)rect;
+@end
+
+@implementation NSTextView (EauToolbarFieldEditor)
+
++ (void) load
+{
+  Method original = class_getInstanceMethod(self, @selector(drawRect:));
+  Method replacement = class_getInstanceMethod(self, @selector(eau_drawRect:));
+
+  method_exchangeImplementations(original, replacement);
+}
+
+- (void) eau_drawRect: (NSRect)rect
+{
+  if (!EauThemeIsActive())
+    {
+      [self eau_drawRect: rect];
+      return;
+    }
+  [self eau_drawRect: rect];
+  if ([self isFieldEditor])
+    {
+      EauFadeControlInInactiveToolbar(self, rect);
     }
 }
 
