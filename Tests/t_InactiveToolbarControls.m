@@ -1,0 +1,180 @@
+/* t_InactiveToolbarControls.m - ObjectTesting coverage for the controls in
+ * the toolbar of a window that is not key, under the Eau theme.
+ *
+ * The rules proven here (behavioral spec, gershwin-eau-theme):
+ *
+ *  1. A bordered button and a segmented control in the toolbar of a window
+ *     that is not key are drawn lighter, faded toward the flat toolbar
+ *     behind them, so the window being worked in stands out.
+ *  2. They are not drawn as disabled: they stay clearly visible, darker
+ *     than a disabled control would be.
+ *  3. In the key window they are drawn as before.
+ *  4. A button outside a toolbar looks the same whether its window is key
+ *     or not.
+ *
+ * Run with the theme under test, on a scratch display:
+ *   DISPLAY=:97 ./obj/t_InactiveToolbarControls -GSTheme $PWD/../Eau.theme
+ *
+ * SPDX-License-Identifier: BSD-2-Clause OR GPL-3.0-or-later
+ */
+#import <AppKit/AppKit.h>
+#import <GNUstepGUI/GSToolbarView.h>
+#import "Testing.h"
+
+@interface NSToolbar (TestToolbarView)
+- (GSToolbarView *) _toolbarView;
+@end
+
+/* Longer than a tagged small string: a file whose string literals all fit
+ * into tagged pointers emits no constant string section, and the runtime's
+ * section bounds then fail to link. */
+static NSString * const kButtonItem = @"InactiveToolbarButtonItem";
+static NSString * const kSegmentsItem = @"InactiveToolbarSegmentsItem";
+
+/* Hands the toolbar one textured button and one segmented control. */
+@interface ToolbarSource : NSObject
+{
+@public
+  NSButton *button;
+  NSSegmentedControl *segments;
+}
+@end
+
+@implementation ToolbarSource
+
+- (id) init
+{
+  self = [super init];
+  if (self != nil)
+    {
+      button = [[NSButton alloc] initWithFrame: NSMakeRect(0, 0, 48, 24)];
+      [button setBezelStyle: NSTexturedRoundedBezelStyle];
+      [button setTitle: @"Go"];
+      segments = [[NSSegmentedControl alloc] initWithFrame: NSMakeRect(0, 0, 80, 24)];
+      [segments setSegmentCount: 2];
+      [segments setLabel: @"One" forSegment: 0];
+      [segments setLabel: @"Two" forSegment: 1];
+      [segments setWidth: 40 forSegment: 0];
+      [segments setWidth: 40 forSegment: 1];
+    }
+  return self;
+}
+
+- (NSToolbarItem *) toolbar: (NSToolbar *)toolbar
+      itemForItemIdentifier: (NSString *)identifier
+  willBeInsertedIntoToolbar: (BOOL)flag
+{
+  NSToolbarItem *item = [[[NSToolbarItem alloc] initWithItemIdentifier: identifier] autorelease];
+  NSView *view = [identifier isEqualToString: kButtonItem] ? (NSView *)button : (NSView *)segments;
+
+  [item setView: view];
+  [item setMinSize: [view frame].size];
+  [item setMaxSize: [view frame].size];
+  return item;
+}
+
+- (NSArray *) toolbarDefaultItemIdentifiers: (NSToolbar *)toolbar
+{
+  return [NSArray arrayWithObjects: kButtonItem, kSegmentsItem, nil];
+}
+
+- (NSArray *) toolbarAllowedItemIdentifiers: (NSToolbar *)toolbar
+{
+  return [self toolbarDefaultItemIdentifiers: toolbar];
+}
+
+@end
+
+/* Gray level, 0-255, of the darkest pixel the view shows of control: its
+ * label, which fades with the control. */
+static int darkestOf(NSView *control)
+{
+  NSView *view = [[control window] contentView];
+  NSRect r;
+  NSBitmapImageRep *rep;
+  int darkest = 255;
+  NSInteger x, y;
+
+  [[control window] display];
+  view = [view superview] != nil ? [view superview] : view;
+  rep = [view bitmapImageRepForCachingDisplayInRect: [view bounds]];
+  [view cacheDisplayInRect: [view bounds] toBitmapImageRep: rep];
+  r = [view convertRect: [control bounds] fromView: control];
+  for (y = NSMinY(r) + 2; y < NSMaxY(r) - 2; y++)
+    {
+      for (x = NSMinX(r) + 2; x < NSMaxX(r) - 2; x++)
+        {
+          NSInteger row = [view isFlipped] ? y : (NSInteger)NSHeight([view bounds]) - 1 - y;
+          NSColor *c = [[rep colorAtX: x y: row]
+            colorUsingColorSpaceName: NSCalibratedWhiteColorSpace];
+          int gray = (int)lround([c whiteComponent] * 255.0);
+
+          darkest = MIN(darkest, gray);
+        }
+    }
+  return darkest;
+}
+
+int main(void)
+{
+  NSAutoreleasePool *arp = [NSAutoreleasePool new];
+  NSWindow *window;
+  NSToolbar *toolbar;
+  ToolbarSource *source;
+  NSButton *plain;
+  int keyButton, keySegments, keyPlain;
+  int backButton, backSegments, backPlain;
+  int disabled;
+
+  [NSApplication sharedApplication];
+
+  START_SET("controls in the toolbar of a window that is not key")
+  window = [[NSWindow alloc]
+    initWithContentRect: NSMakeRect(100, 100, 300, 120)
+              styleMask: NSTitledWindowMask
+                backing: NSBackingStoreBuffered
+                  defer: NO];
+  source = [ToolbarSource new];
+  toolbar = [[NSToolbar alloc] initWithIdentifier: kButtonItem];
+  [toolbar setDelegate: (id)source];
+  [toolbar setDisplayMode: NSToolbarDisplayModeIconOnly];
+  [window setTitle: kSegmentsItem];
+  [window setToolbar: toolbar];
+  plain = [[NSButton alloc] initWithFrame: NSMakeRect(20, 20, 80, 24)];
+  [plain setTitle: @"Plain"];
+  [[window contentView] addSubview: plain];
+  [window orderFront: nil];
+
+  [window makeKeyWindow];
+  keyButton = darkestOf(source->button);
+  keySegments = darkestOf(source->segments);
+  keyPlain = darkestOf(plain);
+
+  [window resignKeyWindow];
+  backButton = darkestOf(source->button);
+  backSegments = darkestOf(source->segments);
+  backPlain = darkestOf(plain);
+
+  [source->button setEnabled: NO];
+  disabled = darkestOf(source->button);
+  [source->button setEnabled: YES];
+
+  PASS(backButton >= keyButton + 40,
+    "a toolbar button is lighter when its window is not key (%d, key %d)",
+    backButton, keyButton);
+  PASS(backSegments >= keySegments + 40,
+    "a toolbar segmented control is lighter when its window is not key (%d, key %d)",
+    backSegments, keySegments);
+  PASS(backButton < disabled,
+    "it is not drawn as disabled (%d, disabled %d)", backButton, disabled);
+  PASS(backPlain == keyPlain,
+    "a button outside the toolbar does not change (%d, key %d)", backPlain, keyPlain);
+
+  [window makeKeyWindow];
+  PASS(darkestOf(source->button) == keyButton && darkestOf(source->segments) == keySegments,
+    "in the key window the toolbar controls are drawn as before");
+  END_SET("controls in the toolbar of a window that is not key")
+
+  [arp release];
+  return 0;
+}

@@ -491,6 +491,12 @@ static const void *kEAUPulsingKey = &kEAUPulsingKey;
     [self setImagePosition: oldPos];
 
   }
+
+  /* The interior is drawn over the bezel, so this fades both. */
+  if ([self isBordered])
+    {
+      EauFadeControlInInactiveToolbar(controlView, cellFrame);
+    }
 }
 
 // Ensure the cell is never narrower than its title text plus bezel padding,

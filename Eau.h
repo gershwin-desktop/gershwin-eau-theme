@@ -69,6 +69,11 @@ void EauRaiseFocusOverlayInWindow(NSWindow *win);
 void EauRegisterButtonShadow(NSView *button, NSRect frameInButton, CGFloat radius);
 void EauRemoveShadowOverlayFromWindow(NSWindow *window);
 
+/* Fade a control just drawn in frame toward the flat toolbar behind it when
+ * the control is in the toolbar of a window that is not key, so the toolbar
+ * of the window being worked in stands out (Eau+Toolbar.m). */
+void EauFadeControlInInactiveToolbar(NSView *control, NSRect frame);
+
 /* Drawing helpers — declared in Eau+Drawings.h category interface,
    implemented in Eau+Drawings.m and Eau+Button.m */
 #import "Eau+Drawings.h"

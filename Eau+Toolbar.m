@@ -14,7 +14,9 @@
  * content area rather than of the window.
  * Only the key window's toolbar has the gradient: the others are flat
  * window gray, as their title bars are, so the window being worked in
- * stands out from the ones behind it. */
+ * stands out from the ones behind it.  Their bordered controls are faded
+ * a little toward that gray as well, lighter but still clearly there:
+ * they still work, so they must not look disabled. */
 
 #import "Eau.h"
 #import <GNUstepGUI/GSToolbarView.h>
@@ -50,6 +52,7 @@
            object: nil];
 }
 
+/* The whole toolbar view, so the controls in it are redrawn too. */
 + (void) windowKeyStateChanged: (NSNotification *)notification
 {
   NSToolbar *toolbar = [[notification object] toolbar];
@@ -61,6 +64,34 @@
 }
 
 @end
+
+/* How far a control in the toolbar of a window that is not key is faded
+ * toward the toolbar: its label stays much darker than a disabled one. */
+static const CGFloat EauInactiveToolbarControlFade = 0.25;
+
+void
+EauFadeControlInInactiveToolbar(NSView *control, NSRect frame)
+{
+  NSWindow *window = [control window];
+  NSView *ancestor;
+
+  if (!EauThemeIsActive() || window == nil || [window isKeyWindow])
+    {
+      return;
+    }
+  for (ancestor = [control superview]; ancestor != nil; ancestor = [ancestor superview])
+    {
+      if ([ancestor isKindOfClass: [GSToolbarView class]])
+        {
+          /* The toolbar behind is flat in such a window, so the corners
+           * around a rounded bezel take the same color they already have. */
+          [[EauSafeCalibratedRGB([[GSTheme theme] toolbarBackgroundColor])
+             colorWithAlphaComponent: EauInactiveToolbarControlFade] set];
+          NSRectFillUsingOperation(frame, NSCompositeSourceOver);
+          return;
+        }
+    }
+}
 
 /* A toolbar whose items are selectable (a preferences window's panes) shows
  * the chosen one sunk into the bar: a darker well the bar's full height,

@@ -146,6 +146,7 @@ static void EauDimDisabledSegments(NSSegmentedCell *xself, NSRect cellFrame,
   [xself drawInteriorWithFrame: cellFrame inView: controlView];
   EauDimDisabledSegments((NSSegmentedCell *) self, cellFrame, controlView);
   [xself _drawBorderAndBackgroundWithFrame: cellFrame inView: controlView];
+  EauFadeControlInInactiveToolbar(controlView, cellFrame);
   [xself _drawFocusRingWithFrame: cellFrame inView: controlView];
 }
 @end
