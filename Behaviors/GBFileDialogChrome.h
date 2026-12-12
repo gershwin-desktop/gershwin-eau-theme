@@ -46,6 +46,16 @@
 - (void)closeGoToFolderRow;
 /* YES while a panel that is a sheet asks for a path in its toolbar row. */
 - (BOOL)isShowingGoToFolderRow;
+
+/* The save panel's name field: a name set by the panel rather than typed,
+ * the text after each change, and Save pressed.  -acceptTypedName answers
+ * YES when it has dealt with the text (went to the folder typed, or beeped
+ * at a folder that does not exist); NO leaves the save to the panel, with
+ * the folder of a path typed already shown and only the name left in the
+ * field. */
+- (void)nameWasSet;
+- (void)nameTextDidChange:(NSString *)text;
+- (BOOL)acceptTypedName;
 /* Re-reads the mounted volumes shown under Devices. */
 - (void)reloadSidebar;
 @end

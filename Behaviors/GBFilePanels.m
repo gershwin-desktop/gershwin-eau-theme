@@ -27,6 +27,7 @@
 - (void)_selectTextInColumn:(int)column;
 - (void)_setupForDirectory:(NSString *)path file:(NSString *)filename;
 - (void)_reloadBrowser;
+- (void)controlTextDidChange:(NSNotification *)note;
 @end
 
 
@@ -274,6 +275,37 @@
   [_chrome closeGoToFolderRow];
   [_chrome directoryDidChange];
   [_chrome settingsDidChange];
+  [_chrome nameWasSet];
+}
+
+- (void)setNameFieldStringValue:(NSString *)value
+{
+  [super setNameFieldStringValue: value];
+  [_chrome nameWasSet];
+}
+
+/* Save with a path or a folder typed as the name goes there first. */
+- (void)ok:(id)sender
+{
+  if ([_chrome acceptTypedName])
+    {
+      return;
+    }
+  [super ok: sender];
+}
+
+/* The stock panel shows every absolute path while it is typed, a folder
+ * per keystroke; a path now waits for Return. */
+- (void)controlTextDidChange:(NSNotification *)note
+{
+  NSString *text = [[[note userInfo] objectForKey: @"NSFieldEditor"] string];
+  [_chrome nameTextDidChange: text];
+  if ([text rangeOfString: @"/"].location != NSNotFound || [text hasPrefix: @"~"])
+    {
+      [_okButton setEnabled: YES];
+      return;
+    }
+  [super controlTextDidChange: note];
 }
 
 - (void)_reloadBrowser

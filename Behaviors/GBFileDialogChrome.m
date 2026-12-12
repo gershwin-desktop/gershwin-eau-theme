@@ -227,6 +227,11 @@ static NSString *GBReadableSize(unsigned long long bytes)
    * toolbar controls it stands in for while it is shown. */
   NSView *_goToRow;
   NSArray *_goToCovered;
+  /* The save panel's name as it was before a path was typed over it, put
+   * back once the panel has gone to the folder typed, and the name field's
+   * text at its last change. */
+  NSString *_nameBeforePath;
+  NSString *_lastNameText;
   NSView *_sidebarFrame;
   NSView *_browserFrame;
   NSView *_listFrame;
@@ -762,6 +767,7 @@ static NSArray *GBMountedVolumePaths(void)
   [_listing setDirectory: _directory];
   [self reloadList];
   [self updateHistoryButtons];
+  [self focusFilesIfFocusHidden];
 }
 
 - (void)fillFolderPopUp:(NSPopUpButton *)popUp
@@ -1032,6 +1038,7 @@ static NSString *GBPlaceForShortcut(NSString *key)
     {
       [self goToTypedFolder: typed];
     }
+  [self focusFilesIfFocusHidden];
 }
 
 /* The row in place of the toolbar (or of the compact panel's folder popup):
@@ -1131,34 +1138,91 @@ static NSString *GBPlaceForShortcut(NSString *key)
   return _goToRow != nil;
 }
 
-/* Return and Escape belong to the Go to row while it is shown; otherwise
- * they would press the panel's own default and Cancel buttons.  Asked from
- * -performKeyEquivalent: and from the panel's -sendEvent:, whichever sees
- * the key first. */
-- (BOOL)handleKeyDown:(NSEvent *)event
+/* What a typed text addresses: "~", a path, or a name in the folder shown. */
+static BOOL GBTextIsPath(NSString *text)
 {
-  if (_goToRow == nil)
+  return [text rangeOfString: @"/"].location != NSNotFound
+         || [text isEqual: @"~"] || [text isEqual: @"."] || [text isEqual: @".."];
+}
+
+/* The text being edited in a control: the field editor's while it edits
+ * the control, else the control's own value. */
+- (NSString *)editedTextOf:(NSControl *)control
+{
+  NSText *editor = [_panel fieldEditor: NO forObject: control];
+  if (editor != nil && [editor delegate] == (id)control)
+    {
+      return [[editor string] copy];
+    }
+  return [control stringValue];
+}
+
+/* YES while a visible text field is being typed in.  The stock open panel
+ * still selects the text of its name form, which this layout hides; its
+ * field editor holding the focus means nothing is being typed. */
+- (BOOL)isTypingText
+{
+  id responder = [_panel firstResponder];
+  if (![responder isKindOfClass: [NSText class]])
     {
       return NO;
     }
+  id owner = [(NSText *)responder delegate];
+  return !([owner isKindOfClass: [NSView class]] && [(NSView *)owner isHiddenOrHasHiddenAncestor]);
+}
+
+/* The files take the focus back from the hidden name form, so keys go to
+ * the list (or the columns) and not into a field nobody sees. */
+- (void)focusFilesIfFocusHidden
+{
+  id responder = [_panel firstResponder];
+  if ([responder isKindOfClass: [NSText class]] && ![self isTypingText])
+    {
+      if (_expanded && ![_listFrame isHidden])
+        {
+          [_panel makeFirstResponder: _list];
+        }
+      else
+        {
+          [_panel makeFirstResponder: _browser];
+        }
+    }
+}
+
+/* Return and Escape belong to the Go to row while it is shown; otherwise
+ * they would press the panel's own default and Cancel buttons.  Without
+ * the row, "/" and "~" typed into the files (not into a text field) start
+ * going to a path with that character.  Asked from -performKeyEquivalent:
+ * and from the panel's -sendEvent:, whichever sees the key first. */
+- (BOOL)handleKeyDown:(NSEvent *)event
+{
   NSString *chars = [event charactersIgnoringModifiers];
   if ([chars length] != 1)
     {
       return NO;
     }
   unichar ch = [chars characterAtIndex: 0];
+  if (_goToRow == nil)
+    {
+      NSString *typed = [event characters];
+      if (([event modifierFlags] & (NSCommandKeyMask | NSControlKeyMask)) == 0
+          && ([typed isEqual: @"/"] || [typed isEqual: @"~"])
+          && ![self isTypingText]
+          && [_panel attachedSheet] == nil)
+        {
+          [self showGoToWithText: typed];
+          return YES;
+        }
+      return NO;
+    }
   if (ch == '\r' || ch == '\n' || ch == NSEnterCharacter)
     {
-      NSString *typed = [_goToField stringValue];
-      NSText *editor = [_panel fieldEditor: NO forObject: _goToField];
-      if (editor != nil && [editor delegate] == (id)_goToField)
-        {
-          typed = [editor string];
-        }
-      if ([self folderForTypedPath: typed] == nil)
+      NSString *typed = [self editedTextOf: _goToField];
+      if ([self targetForTypedPath: typed] == nil)
         {
           /* Left open with the path selected, to be corrected. */
           NSBeep();
+          NSText *editor = [_panel fieldEditor: NO forObject: _goToField];
           if (editor != nil && [editor delegate] == (id)_goToField)
             {
               [editor selectAll: nil];
@@ -1184,9 +1248,32 @@ static NSString *GBPlaceForShortcut(NSString *key)
   return NO;
 }
 
-/* "~" and names relative to the folder shown are accepted; a path that is
- * no folder beeps and changes nothing. */
-- (NSString *)folderForTypedPath:(NSString *)typed
+/* Go to, the sheet or the row, started with the text given and the
+ * insertion point after it. */
+- (void)showGoToWithText:(NSString *)text
+{
+  if ([_panel sheetParent] != nil)
+    {
+      [self showGoToFolderRow];
+    }
+  else
+    {
+      [self showGoToFolderSheet];
+    }
+  [_goToField setStringValue: text];
+  NSWindow *window = [_goToField window];
+  [window makeFirstResponder: _goToField];
+  NSText *editor = [window fieldEditor: NO forObject: _goToField];
+  if (editor != nil && [editor delegate] == (id)_goToField)
+    {
+      [editor setString: text];
+      [editor setSelectedRange: NSMakeRange([text length], 0)];
+    }
+}
+
+/* A typed text as a full path: "~" expanded, relative to the folder shown,
+ * standardized; nil for nothing typed. */
+- (NSString *)pathForTypedText:(NSString *)typed
 {
   NSString *path = [[typed stringByTrimmingCharactersInSet:
                       [NSCharacterSet whitespaceAndNewlineCharacterSet]] stringByExpandingTildeInPath];
@@ -1198,25 +1285,181 @@ static NSString *GBPlaceForShortcut(NSString *key)
     {
       path = [_directory stringByAppendingPathComponent: path];
     }
-  BOOL dir = NO;
-  if ([[NSFileManager defaultManager] fileExistsAtPath: path isDirectory: &dir] && dir)
+  return [path stringByStandardizingPath];
+}
+
+/* A folder, or a file in a folder, that exists; nil for anything else. */
+- (NSString *)targetForTypedPath:(NSString *)typed
+{
+  NSString *path = [self pathForTypedText: typed];
+  if (path != nil && [[NSFileManager defaultManager] fileExistsAtPath: path])
     {
-      return [path stringByStandardizingPath];
+      return path;
     }
   return nil;
 }
 
+/* A folder to open rather than a file to choose: document packages count
+ * as files. */
+- (BOOL)isFolderToEnter:(NSString *)path
+{
+  BOOL dir = NO;
+  if (![[NSFileManager defaultManager] fileExistsAtPath: path isDirectory: &dir] || !dir)
+    {
+      return NO;
+    }
+  NSString *ext = [path pathExtension];
+  if ([ext length] > 0
+      && ([[_panel allowedFileTypes] containsObject: ext]
+          || [ext isEqual: [_panel requiredFileType]]))
+    {
+      return NO;
+    }
+  return ![[NSWorkspace sharedWorkspace] isFilePackageAtPath: path];
+}
+
+/* A folder is shown; a file is shown in its folder and chosen, which opens
+ * it in an open panel and makes its name the name of a save panel. */
 - (void)goToTypedFolder:(NSString *)typed
 {
-  NSString *folder = [self folderForTypedPath: typed];
-  if (folder != nil)
-    {
-      [_host gbNavigateToDirectory: folder];
-    }
-  else
+  NSString *target = [self targetForTypedPath: typed];
+  if (target == nil)
     {
       NSBeep();
+      return;
     }
+  if ([self isFolderToEnter: target])
+    {
+      [_host gbNavigateToDirectory: target];
+      return;
+    }
+  [_host gbNavigateToDirectory: [target stringByDeletingLastPathComponent]];
+  BOOL save = ![_panel isKindOfClass: [NSOpenPanel class]];
+  if (save)
+    {
+      [_host gbSelectFileAtPath: target];
+      [self nameWasSet];
+      if ([_panel respondsToSelector: @selector(gbSelectOfferedName)])
+        {
+          [_panel performSelector: @selector(gbSelectOfferedName)];
+        }
+      return;
+    }
+  GBFileEntry *e;
+  for (e in [_listing entries])
+    {
+      if ([e.path isEqual: target])
+        {
+          if (e.isEnabled)
+            {
+              [_host gbSelectFileAtPath: target];
+              [_host gbAccept];
+            }
+          else
+            {
+              /* Shown, but this panel does not open that kind of file. */
+              NSBeep();
+            }
+          return;
+        }
+    }
+}
+
+#pragma mark - Paths in the name field
+
+- (void)nameWasSet
+{
+  NSString *name = [[(NSForm *)_form cellAtIndex: 0] stringValue];
+  if ([name length] > 0 && !GBTextIsPath(name))
+    {
+      _nameBeforePath = [name copy];
+    }
+  _lastNameText = [name copy];
+}
+
+- (void)nameTextDidChange:(NSString *)text
+{
+  /* The name typed just before the text became a path is the one to keep. */
+  if (GBTextIsPath(text) && [_lastNameText length] > 0 && !GBTextIsPath(_lastNameText))
+    {
+      _nameBeforePath = [_lastNameText copy];
+    }
+  _lastNameText = [text copy];
+}
+
+/* Puts a name in the name field, the base name selected for typing over. */
+- (void)setName:(NSString *)name
+{
+  NSFormCell *cell = [(NSForm *)_form cellAtIndex: 0];
+  [cell setStringValue: name];
+  NSText *editor = [_panel fieldEditor: NO forObject: _form];
+  if (editor != nil && [editor delegate] == (id)_form)
+    {
+      [editor setString: name];
+    }
+  _lastNameText = [name copy];
+  if ([_panel respondsToSelector: @selector(gbSelectOfferedName)])
+    {
+      [_panel performSelector: @selector(gbSelectOfferedName)];
+    }
+}
+
+/* Save pressed: a folder typed (a path, "~", "..", or the name of a folder
+ * shown) is gone to, and the name from before is put back; a path to a new
+ * file shows its folder and leaves its name to be saved there. */
+- (BOOL)acceptTypedName
+{
+  NSString *typed = [[self editedTextOf: (NSControl *)_form] stringByTrimmingCharactersInSet:
+                      [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+  NSString *path = [self pathForTypedText: typed];
+  if (path == nil)
+    {
+      return NO;
+    }
+  BOOL isPath = GBTextIsPath(typed);
+  if ([self isFolderToEnter: path])
+    {
+      NSString *name = _nameBeforePath;
+      if ([name length] == 0 || [name isEqual: typed])
+        {
+          name = @"";
+        }
+      [_host gbNavigateToDirectory: path];
+      [self setName: name];
+      return YES;
+    }
+  if (!isPath)
+    {
+      return NO;
+    }
+  NSString *folder = [path stringByDeletingLastPathComponent];
+  BOOL dir = NO;
+  if ([typed hasSuffix: @"/"]
+      || ![[NSFileManager defaultManager] fileExistsAtPath: folder isDirectory: &dir] || !dir)
+    {
+      /* No such folder: left as typed, selected, to be corrected. */
+      NSBeep();
+      NSText *editor = [_panel fieldEditor: NO forObject: _form];
+      if (editor != nil && [editor delegate] == (id)_form)
+        {
+          [editor selectAll: nil];
+        }
+      else
+        {
+          [(NSForm *)_form selectTextAtIndex: 0];
+        }
+      return YES;
+    }
+  [_host gbNavigateToDirectory: folder];
+  NSString *name = [path lastPathComponent];
+  [[(NSForm *)_form cellAtIndex: 0] setStringValue: name];
+  NSText *editor = [_panel fieldEditor: NO forObject: _form];
+  if (editor != nil && [editor delegate] == (id)_form)
+    {
+      [editor setString: name];
+    }
+  _lastNameText = [name copy];
+  return NO;
 }
 
 #pragma mark - Compact and expanded layout

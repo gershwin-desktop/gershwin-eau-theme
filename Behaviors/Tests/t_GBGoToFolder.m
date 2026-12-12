@@ -11,7 +11,11 @@
  * Return goes to the folder, Escape puts the toolbar back, and neither
  * reaches the panel's own Save, Open or Cancel buttons.  Each kind goes to
  * an absolute path, a path relative to the folder shown, "~", refuses a
- * path that is no folder and is dismissed with Escape.
+ * path that is no folder and is dismissed with Escape.  "/" or "~" typed
+ * in the files starts Go to with it, and Go to a file opens it (open
+ * panel) or takes its name (save panel).  The name of a save panel takes
+ * paths too: a folder typed is gone to and the name before it comes back,
+ * a path to a new file saves it in that folder.
  *
  * The keys are events sent through the application, as typed keys arrive.
  * The panels come from the GershwinBehaviors bundle built next to this
@@ -152,6 +156,136 @@ static void typePath(NSWindow *window, NSString *path)
 static BOOL sameFolder(NSString *a, NSString *b)
 {
   return [[a stringByResolvingSymlinksInPath] isEqual: [b stringByResolvingSymlinksInPath]];
+}
+
+static NSForm *findForm(NSView *view)
+{
+  NSView *sub;
+  if ([view isKindOfClass: [NSForm class]])
+    {
+      return (NSForm *)view;
+    }
+  for (sub in [view subviews])
+    {
+      NSForm *found = findForm(sub);
+      if (found != nil)
+        {
+          return found;
+        }
+    }
+  return nil;
+}
+
+static NSString *nameIn(NSSavePanel *panel)
+{
+  NSForm *form = findForm([panel contentView]);
+  NSText *editor = [panel fieldEditor: NO forObject: form];
+  if (editor != nil && [editor delegate] == (id)form)
+    {
+      return [editor string];
+    }
+  return [[form cellAtIndex: 0] stringValue];
+}
+
+/* Types over the whole name, as a user does after selecting it. */
+static void typeName(NSSavePanel *panel, NSString *text)
+{
+  NSForm *form = findForm([panel contentView]);
+  [form selectTextAtIndex: 0];
+  NSText *editor = [panel fieldEditor: NO forObject: form];
+  [editor selectAll: nil];
+  [editor insertText: text];
+}
+
+/* A save panel, a sheet or not: paths typed as the name. */
+static void checkNameField(NSSavePanel *panel, NSString *name)
+{
+  const char *n = [name UTF8String];
+  NSString *a = [root stringByAppendingPathComponent: @"A"];
+  NSString *b = [a stringByAppendingPathComponent: @"B"];
+
+  PASS([nameIn(panel) isEqual: @"Report.txt"], "%s: the panel offers the name (%s)", n,
+       [nameIn(panel) UTF8String]);
+  typeName(panel, [a stringByAppendingString: @"/"]);
+  spin(0.1);
+  PASS(sameFolder([panel directory], root), "%s: a path being typed does not move the panel yet", n);
+  pressReturn(panel);
+  spin(0.2);
+  PASS(sameFolder([panel directory], a), "%s: Return with a folder path goes there", n);
+  PASS([panel isVisible], "%s: and does not save", n);
+  PASS([nameIn(panel) isEqual: @"Report.txt"], "%s: the name typed over comes back (%s)", n,
+       [nameIn(panel) UTF8String]);
+
+  typeName(panel, @"B");
+  pressReturn(panel);
+  spin(0.2);
+  PASS(sameFolder([panel directory], b), "%s: the name of a folder shown goes into it", n);
+  PASS([nameIn(panel) isEqual: @"Report.txt"], "%s: keeping the name", n);
+
+  typeName(panel, @"..");
+  pressReturn(panel);
+  spin(0.2);
+  PASS(sameFolder([panel directory], a), "%s: .. goes to the enclosing folder", n);
+
+  typeName(panel, @"~");
+  pressReturn(panel);
+  spin(0.2);
+  PASS(sameFolder([panel directory], NSHomeDirectory()), "%s: ~ goes home", n);
+
+  typeName(panel, root);
+  pressReturn(panel);
+  spin(0.2);
+  typeName(panel, @"no such folder/x.txt");
+  pressReturn(panel);
+  spin(0.2);
+  PASS([panel isVisible] && sameFolder([panel directory], root),
+       "%s: a path into a folder that does not exist saves nothing", n);
+  PASS([nameIn(panel) isEqual: @"no such folder/x.txt"], "%s: and stays to be corrected", n);
+
+  typeName(panel, @"Report.txt");
+  commandShiftG(panel);
+  spin(0.3);
+  NSWindow *sheet = [panel attachedSheet];
+  NSWindow *keys = sheet != nil ? sheet : (NSWindow *)panel;
+  typePath(keys, [a stringByAppendingPathComponent: @"note.txt"]);
+  pressReturn(keys);
+  spin(0.3);
+  PASS(sameFolder([panel directory], a) && [nameIn(panel) isEqual: @"note.txt"],
+       "%s: Go to a file shows its folder and takes its name (%s)", n, [nameIn(panel) UTF8String]);
+  PASS([panel isVisible], "%s: without saving over it", n);
+
+  typeName(panel, @"B/new.txt");
+  pressReturn(panel);
+  spin(0.3);
+}
+
+/* "/" typed in the files starts Go to with it; a path to a file opens it. */
+static void checkSlashOpens(NSSavePanel *panel, NSString *name)
+{
+  const char *n = [name UTF8String];
+  NSWindow *sheet;
+  NSWindow *keys;
+
+  sendKey(panel, @"~", @"~", NSShiftKeyMask);
+  spin(0.3);
+  sheet = [panel attachedSheet];
+  keys = sheet != nil ? sheet : (NSWindow *)panel;
+  PASS([[keys firstResponder] isKindOfClass: [NSText class]]
+       && [[(NSText *)[keys firstResponder] string] isEqual: @"~"],
+       "%s: ~ typed in the files starts Go to with ~", n);
+  pressEscape(keys);
+  spin(0.3);
+
+  sendKey(panel, @"/", @"/", 0);
+  spin(0.3);
+  sheet = [panel attachedSheet];
+  keys = sheet != nil ? sheet : (NSWindow *)panel;
+  PASS([[keys firstResponder] isKindOfClass: [NSText class]]
+       && [[(NSText *)[keys firstResponder] string] isEqual: @"/"],
+       "%s: / typed in the files starts Go to with /", n);
+  typePath(keys, [root stringByAppendingPathComponent: @"A/note.txt"]);
+  pressReturn(keys);
+  spin(0.3);
 }
 
 /* A panel that is a sheet: the row in its toolbar. */
@@ -329,6 +463,126 @@ static void runSheet(NSSavePanel *panel, NSWindow *parent, NSString *name, BOOL 
     }
 }
 
+/* Paths in the name of a save panel of its own, ending in a save. */
+@interface NameDriver : NSObject
+{
+@public
+  NSSavePanel *panel;
+}
+- (void) drive: (NSTimer *)timer;
+@end
+
+@implementation NameDriver
+- (void) drive: (NSTimer *)timer
+{
+  checkNameField(panel, @"save panel of its own");
+}
+@end
+
+@interface SlashDriver : NSObject
+{
+@public
+  NSSavePanel *panel;
+}
+- (void) drive: (NSTimer *)timer;
+@end
+
+@implementation SlashDriver
+- (void) drive: (NSTimer *)timer
+{
+  checkSlashOpens(panel, @"open panel of its own");
+}
+@end
+
+static void runModalNames(void)
+{
+  NSSavePanel *panel = [NSSavePanel savePanel];
+  NameDriver *driver = [[NameDriver new] autorelease];
+  NSString *saved = [root stringByAppendingPathComponent: @"A/B/new.txt"];
+  NSTimer *timer;
+
+  driver->panel = panel;
+  timer = [NSTimer timerWithTimeInterval: 0.3 target: driver selector: @selector(drive:)
+                                userInfo: nil repeats: NO];
+  [[NSRunLoop currentRunLoop] addTimer: timer forMode: NSModalPanelRunLoopMode];
+  PASS([panel runModalForDirectory: root file: @"Report.txt"] == NSFileHandlingPanelOKButton,
+       "save panel of its own: a path to a new file saves");
+  PASS(sameFolder([[panel filename] stringByDeletingLastPathComponent],
+                  [saved stringByDeletingLastPathComponent])
+       && [[[panel filename] lastPathComponent] isEqual: @"new.txt"],
+       "save panel of its own: in the folder typed (%s)", [[panel filename] UTF8String]);
+}
+
+static void runModalSlash(void)
+{
+  NSOpenPanel *panel = [NSOpenPanel openPanel];
+  SlashDriver *driver = [[SlashDriver new] autorelease];
+  NSTimer *timer;
+
+  driver->panel = panel;
+  timer = [NSTimer timerWithTimeInterval: 0.3 target: driver selector: @selector(drive:)
+                                userInfo: nil repeats: NO];
+  [[NSRunLoop currentRunLoop] addTimer: timer forMode: NSModalPanelRunLoopMode];
+  PASS([panel runModalForDirectory: root file: nil] == NSFileHandlingPanelOKButton,
+       "open panel of its own: Go to a file opens it");
+  PASS([[[panel filename] lastPathComponent] isEqual: @"note.txt"],
+       "open panel of its own: the file typed (%s)", [[panel filename] UTF8String]);
+}
+
+static void waitFor(NSInteger *result)
+{
+  NSDate *limit = [NSDate dateWithTimeIntervalSinceNow: 5.0];
+  while (*result == -1 && [limit timeIntervalSinceNow] > 0)
+    {
+      spin(0.05);
+    }
+}
+
+static void runSheetNames(NSWindow *parent, NSString *name, BOOL expand)
+{
+  NSSavePanel *panel = [NSSavePanel savePanel];
+  __block NSInteger result = -1;
+
+  [panel setDirectory: root];
+  [panel setNameFieldStringValue: @"Report.txt"];
+  [panel beginSheetModalForWindow: parent completionHandler: ^(NSInteger r) { result = r; }];
+  spin(0.5);
+  if (expand)
+    {
+      NSButton *disclosure = findDisclosure([panel contentView]);
+      if (disclosure != nil && [disclosure state] == NSOffState)
+        {
+          [disclosure performClick: nil];
+          spin(0.6);
+        }
+    }
+  [[NSFileManager defaultManager] removeItemAtPath:
+    [root stringByAppendingPathComponent: @"A/B/new.txt"] error: NULL];
+  checkNameField(panel, name);
+  waitFor(&result);
+  PASS(result == NSFileHandlingPanelOKButton
+       && [[[panel filename] lastPathComponent] isEqual: @"new.txt"]
+       && sameFolder([[panel filename] stringByDeletingLastPathComponent],
+                     [root stringByAppendingPathComponent: @"A/B"]),
+       "%s: a path to a new file saves it there (%s)", [name UTF8String],
+       [[panel filename] UTF8String]);
+}
+
+static void runSheetSlash(NSWindow *parent)
+{
+  NSOpenPanel *panel = [NSOpenPanel openPanel];
+  __block NSInteger result = -1;
+
+  [panel setDirectory: root];
+  [panel beginSheetModalForWindow: parent completionHandler: ^(NSInteger r) { result = r; }];
+  spin(0.5);
+  checkSlashOpens(panel, @"open sheet");
+  waitFor(&result);
+  PASS(result == NSFileHandlingPanelOKButton
+       && [[[panel filename] lastPathComponent] isEqual: @"note.txt"],
+       "open sheet: Go to a file opens it (%s)", [[panel filename] UTF8String]);
+}
+
 int main(int argc, char **argv)
 {
   CREATE_AUTORELEASE_POOL(arp);
@@ -344,12 +598,16 @@ int main(int argc, char **argv)
            [NSString stringWithFormat: @"t_GBGoToFolder-%d", (int)getpid()]];
   [fm createDirectoryAtPath: [root stringByAppendingPathComponent: @"A/B"]
       withIntermediateDirectories: YES attributes: nil error: NULL];
+  [@"note" writeToFile: [root stringByAppendingPathComponent: @"A/note.txt"]
+            atomically: NO encoding: NSUTF8StringEncoding error: NULL];
 
   [NSApplication sharedApplication];
   PASS([bundle load], "behaviors bundle loads from %s", [path UTF8String]);
 
   runModal([NSOpenPanel openPanel], @"open panel of its own");
   runModal([NSSavePanel savePanel], @"save panel of its own");
+  runModalNames();
+  runModalSlash();
 
   parent = [[NSWindow alloc] initWithContentRect: NSMakeRect(100, 100, 800, 600)
                                        styleMask: NSTitledWindowMask
@@ -360,6 +618,10 @@ int main(int argc, char **argv)
   [[NSUserDefaults standardUserDefaults] setBool: NO forKey: @"GBFilePanelExpanded"];
   runSheet([NSSavePanel savePanel], parent, @"compact save sheet", NO);
   runSheet([NSSavePanel savePanel], parent, @"expanded save sheet", YES);
+  runSheetSlash(parent);
+  [[NSUserDefaults standardUserDefaults] setBool: NO forKey: @"GBFilePanelExpanded"];
+  runSheetNames(parent, @"compact save sheet", NO);
+  runSheetNames(parent, @"expanded save sheet", YES);
   [parent close];
 
   [fm removeItemAtPath: root error: NULL];
