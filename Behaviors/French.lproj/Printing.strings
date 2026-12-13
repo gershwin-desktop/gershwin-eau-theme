@@ -1,0 +1,28 @@
+/* Page Setup and Print dialogs (French) */
+
+"Page Setup" = "Format d'impression";
+"Print" = "Imprimer";
+"Format for:" = "Format pour :";
+"Paper Size:" = "Taille du papier :";
+"Orientation:" = "Orientation :";
+"Scale:" = "Échelle :";
+"Portrait" = "Portrait";
+"Landscape" = "Paysage";
+"%@ by %@ cm" = "%@ sur %@ cm";
+"%@ by %@ in" = "%@ sur %@ po";
+"No Printers" = "Aucune imprimante";
+"OK" = "OK";
+"Cancel" = "Annuler";
+"Printer:" = "Imprimante :";
+"Copies:" = "Copies :";
+"Collated" = "Triées";
+"Pages:" = "Pages :";
+"All" = "Toutes";
+"From:" = "De :";
+"to:" = "à :";
+"Layout:" = "Mise en page :";
+"Pages per Sheet:" = "Pages par feuille :";
+"PDF" = "PDF";
+"Save as PDF..." = "Enregistrer au format PDF...";
+"Save as PostScript..." = "Enregistrer au format PostScript...";
+"Preview" = "Aperçu";

@@ -1,0 +1,28 @@
+/* Page Setup and Print dialogs (Spanish) */
+
+"Page Setup" = "Ajustar página";
+"Print" = "Imprimir";
+"Format for:" = "Formato para:";
+"Paper Size:" = "Tamaño del papel:";
+"Orientation:" = "Orientación:";
+"Scale:" = "Escala:";
+"Portrait" = "Vertical";
+"Landscape" = "Horizontal";
+"%@ by %@ cm" = "%@ por %@ cm";
+"%@ by %@ in" = "%@ por %@ pulg.";
+"No Printers" = "Ninguna impresora";
+"OK" = "Aceptar";
+"Cancel" = "Cancelar";
+"Printer:" = "Impresora:";
+"Copies:" = "Copias:";
+"Collated" = "Ordenadas";
+"Pages:" = "Páginas:";
+"All" = "Todas";
+"From:" = "Desde:";
+"to:" = "hasta:";
+"Layout:" = "Disposición:";
+"Pages per Sheet:" = "Páginas por hoja:";
+"PDF" = "PDF";
+"Save as PDF..." = "Guardar como PDF...";
+"Save as PostScript..." = "Guardar como PostScript...";
+"Preview" = "Previsualizar";

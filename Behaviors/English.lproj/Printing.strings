@@ -1,0 +1,28 @@
+/* Page Setup and Print dialogs (English) */
+
+"Page Setup" = "Page Setup";
+"Print" = "Print";
+"Format for:" = "Format for:";
+"Paper Size:" = "Paper Size:";
+"Orientation:" = "Orientation:";
+"Scale:" = "Scale:";
+"Portrait" = "Portrait";
+"Landscape" = "Landscape";
+"%@ by %@ cm" = "%@ by %@ cm";
+"%@ by %@ in" = "%@ by %@ in";
+"No Printers" = "No Printers";
+"OK" = "OK";
+"Cancel" = "Cancel";
+"Printer:" = "Printer:";
+"Copies:" = "Copies:";
+"Collated" = "Collated";
+"Pages:" = "Pages:";
+"All" = "All";
+"From:" = "From:";
+"to:" = "to:";
+"Layout:" = "Layout:";
+"Pages per Sheet:" = "Pages per Sheet:";
+"PDF" = "PDF";
+"Save as PDF..." = "Save as PDF...";
+"Save as PostScript..." = "Save as PostScript...";
+"Preview" = "Preview";

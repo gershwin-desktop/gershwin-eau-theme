@@ -16,6 +16,10 @@ GershwinBehaviors_OBJC_FILES = $(sort $(wildcard *.m))
 # Toolbar glyphs of the open and save panels (the same ones the file manager uses).
 GershwinBehaviors_RESOURCE_FILES = $(wildcard Resources/*.tiff)
 
+# Strings of the dialogs the bundle builds itself (Page Setup, Print).
+GershwinBehaviors_LANGUAGES = English German French Spanish Italian
+GershwinBehaviors_LOCALIZED_RESOURCE_FILES = Printing.strings
+
 ADDITIONAL_OBJCFLAGS += -fobjc-arc -fobjc-arc-exceptions
 ADDITIONAL_LDFLAGS += -lX11
 

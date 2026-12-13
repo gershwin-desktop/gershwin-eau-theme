@@ -121,3 +121,6 @@ t_GBGoToFolder_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 t_GBClickOrdering_OBJC_FILES += ../NSWindow+GBClickOrdering.m
 t_GBClickOrdering_TOOL_LIBS += -lgnustep-gui -lgnustep-base -lX11
 ../NSWindow+GBClickOrdering.m_FILE_FLAGS += -fobjc-arc
+
+# Loads the built bundle at runtime, like the file panel test.
+t_GBPrintPanels_TOOL_LIBS += -lgnustep-gui -lgnustep-base
