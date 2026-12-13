@@ -229,10 +229,19 @@ static CGFloat titleTextAttributesScale = 0;
   // create aliased edge artifacts.
   [gradient drawInRect:titleRect angle:-90];
 
-  // Top edge highlight — 1px white line matching the button top highlights.
-  [[NSColor colorWithCalibratedWhite:1.0 alpha:0.35] setFill];
-  NSRectFill(NSMakeRect(NSMinX(titleRect), NSMaxY(titleRect) - 0.5,
-                        NSWidth(titleRect), 1));
+  // Top edge highlight, the same line the window manager strokes over the
+  // titlebar buttons: one scaled pixel wide, centred half a pixel below the
+  // top edge.  A filled rect starting there was split over two rows and
+  // showed a dimmer shine than the buttons.
+  {
+    CGFloat lineWidth = 1.0 * GSWScaleFactor();
+
+    [[NSColor colorWithCalibratedWhite:1.0 alpha:0.35] setFill];
+    NSRectFillUsingOperation(NSMakeRect(NSMinX(titleRect),
+                                        NSMaxY(titleRect) - 0.5 - lineWidth / 2.0,
+                                        NSWidth(titleRect), lineWidth),
+                             NSCompositeSourceOver);
+  }
 
   // Ensure bottom pixel row is solidly filled with the gradient's end
   // color to prevent any aliasing gap between the gradient and the
