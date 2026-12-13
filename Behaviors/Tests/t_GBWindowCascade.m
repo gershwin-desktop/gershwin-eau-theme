@@ -6,8 +6,10 @@
  * controller opens a title bar down and right of the frontmost window of the
  * same kind, wherever the user has moved that one, starts again at the top
  * left of the screen when it would leave it, and keeps a frame the user saved
- * for it.  Needs an X display; run with -GSTheme GNUstep so the Eau theme
- * bundle is not loaded on top. */
+ * for it.  Needs an X display with a window manager running: which window
+ * is frontmost comes from the stacking order the window manager publishes,
+ * and without it every new window cascades from the first one.  Run with
+ * -GSTheme GNUstep so the Eau theme bundle is not loaded on top. */
 
 #import "Testing.h"
 #import <AppKit/AppKit.h>
