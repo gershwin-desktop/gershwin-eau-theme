@@ -1088,6 +1088,16 @@ static NSData *GBMenuImageData(NSImage *image, CGFloat maxSide)
       return;
     }
 
+  /* Clicking Menu.app's bar can deactivate the application, which resigns
+     its key and main windows.  An action sent to the first responder would
+     then be validated against no window at all and dropped as disabled.
+     The click chose this application's menu, so it is active again, which
+     gives the window that was key before the click its status back. */
+  if (![NSApp isActive])
+    {
+      [NSApp activateIgnoringOtherApps:YES];
+    }
+
   /* The enabled flag is only as fresh as the last validation, which AppKit
      runs after X events.  An action that arrived over DO (e.g. Select All from
      Menu.app) changes the state without such an event, so a Copy chosen right

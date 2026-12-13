@@ -205,6 +205,23 @@ int main(void)
   [client activateMenuItemAtPath: @[E, @0] forWindow: wid];
   PASS(view->customCount == 3, "action reaches the main window's first responder");
 
+  /* Clicking Menu.app can also deactivate the application: then neither
+     key nor main window is left, and an action sent to the first
+     responder would be validated against nobody and dropped.  The click
+     belongs to the application, so it becomes active again and the
+     action reaches the window that was key before. */
+  [win makeKeyWindow];
+  [win makeMainWindow];
+  spin();
+  [NSApp deactivate];
+  spin();
+  PASS([NSApp keyWindow] == nil && [NSApp mainWindow] == nil,
+       "a deactivated application has neither key nor main window");
+  [client activateMenuItemAtPath: @[E, @0] forWindow: wid];
+  PASS(view->customCount == 4,
+       "action of a deactivated application reaches the first responder");
+  PASS([NSApp keyWindow] == win, "the window is key again after the menu choice");
+
   [pool release];
   return 0;
 }
