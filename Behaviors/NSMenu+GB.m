@@ -574,6 +574,15 @@ void GBBlinkChosenMenuItem(NSMenuView *view, NSInteger index)
     {
       return;
     }
+  /* Set in the Menu preferences pane for every application; read again at
+     each choice so that switching it off needs no restart of the apps. */
+  NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+  [defaults synchronize];
+  if ([defaults objectForKey: @"EauMenuItemBlink"] != nil
+      && ![defaults boolForKey: @"EauMenuItemBlink"])
+    {
+      return;
+    }
   /* Off and on twice, 60 ms each.  The run loop does not run meanwhile: it
      would deliver Menu.app's menu updates or the app's timers into a menu
      that is about to close. */
