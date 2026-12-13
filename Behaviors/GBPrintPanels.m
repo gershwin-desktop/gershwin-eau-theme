@@ -542,6 +542,8 @@ static void GBPrintEndDialog(NSInteger code)
   NSTextField *_fromPage;
   NSTextField *_toPage;
   NSPopUpButton *_perSheet;
+  NSPopUpButton *_resolution;
+  NSPopUpButton *_paperSource;
   NSTextField *_status;
   NSPopUpButton *_pdf;
   NSButton *_preview;
@@ -595,8 +597,13 @@ static void GBPrintEndDialog(NSInteger code)
   _toPage = GBPrintNumberField(1, 99999, self);
 
   _perSheet = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
-  [_perSheet addItemsWithTitles:@[ @"1", @"2", @"4" ]];
+  [_perSheet addItemsWithTitles:@[ @"1", @"2", @"4", @"6", @"8" ]];
   [_perSheet sizeToFit];
+
+  /* What the stock panel kept on its Options sheet: rows shown only for a
+   * printer whose PPD offers the choice. */
+  _resolution = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+  _paperSource = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
 
   _status = GBPrintLabel(@"", YES);
 
@@ -625,7 +632,8 @@ static void GBPrintEndDialog(NSInteger code)
 - (void)gbLayout
 {
   NSView *content = [[GBPrintFlippedView alloc] initWithFrame:NSZeroRect];
-  CGFloat column = GBPrintLabelColumn(@[ @"Printer:", @"Copies:", @"Pages:", @"Layout:" ]);
+  CGFloat column = GBPrintLabelColumn(
+      @[ @"Printer:", @"Copies:", @"Pages:", @"Layout:", @"Resolution:", @"Paper Source:" ]);
   CGFloat x = column + kLabelGap;
   CGFloat width = kPrintWidth;
   CGFloat y = kMargin;
@@ -681,6 +689,19 @@ static void GBPrintEndDialog(NSInteger code)
   [content addSubview:_perSheet];
   y += kControlHeight;
 
+  NSArray *options = @[ @[ @"Resolution:", _resolution ], @[ @"Paper Source:", _paperSource ] ];
+  for (NSArray *option in options) {
+    NSPopUpButton *popUp = [option objectAtIndex:1];
+    if ([popUp numberOfItems] == 0) {
+      continue;
+    }
+    y += kRowGap;
+    GBPrintPlaceLabel(content, [option objectAtIndex:0], column, y, kControlHeight);
+    [popUp setFrame:NSMakeRect(x, y, MIN(220, width - kMargin - x), kControlHeight)];
+    [content addSubview:popUp];
+    y += kControlHeight;
+  }
+
   if (_accessory != nil) {
     y += kRowGap;
     NSRect frame = [_accessory frame];
@@ -720,7 +741,9 @@ static void GBPrintEndDialog(NSInteger code)
   [_rangePages setNextKeyView:_fromPage];
   [_fromPage setNextKeyView:_toPage];
   [_toPage setNextKeyView:_perSheet];
-  [_perSheet setNextKeyView:_pdf];
+  [_perSheet setNextKeyView:_resolution];
+  [_resolution setNextKeyView:_paperSource];
+  [_paperSource setNextKeyView:_pdf];
   [_pdf setNextKeyView:_preview];
   [_preview setNextKeyView:_cancel];
   [_cancel setNextKeyView:_print];
@@ -738,6 +761,67 @@ static void GBPrintEndDialog(NSInteger code)
 {
   _printer = [NSPrinter printerWithName:[_printers titleOfSelectedItem]];
   [_printerNote setStringValue:[_printer note]];
+  [self gbFillPrinterOptions:[[_info dictionary] objectForKey:NSPrintJobFeatures]];
+  [self gbLayout];
+}
+
+/* Fills a popup with the choices of one PPD option, each represented by
+ * its job feature ("Resolution/600dpi"), and selects the one the print info
+ * asked for, else the printer's default. */
+- (void)gbFill:(NSPopUpButton *)popUp option:(NSString *)key features:(NSDictionary *)features
+{
+  NSArray *choices = [_printer stringListForKey:key inTable:@"PPD"];
+  NSString *wanted = [features objectForKey:key];
+  NSString *standard = [_printer stringForKey:[@"Default" stringByAppendingString:key]
+                                      inTable:@"PPD"];
+
+  [popUp removeAllItems];
+  for (NSString *choice in choices) {
+    [popUp addItemWithTitle:GBPPDTitle(_printer, key, choice)];
+    [[popUp lastItem] setRepresentedObject:[NSString stringWithFormat:@"%@/%@", key, choice]];
+  }
+  if ([popUp numberOfItems] == 0) {
+    return;
+  }
+  NSInteger index = [popUp indexOfItemWithRepresentedObject:wanted];
+  if (index < 0) {
+    index = [popUp
+        indexOfItemWithRepresentedObject:[NSString stringWithFormat:@"%@/%@", key, standard]];
+  }
+  [popUp selectItemAtIndex:MAX(index, 0)];
+}
+
+- (void)gbFillPrinterOptions:(NSDictionary *)features
+{
+  [self gbFill:_resolution option:@"Resolution" features:features];
+  [self gbFill:_paperSource option:@"InputSlot" features:features];
+  /* Manual feed is a PPD option of its own; the stock panel offered it as
+   * the first paper source. */
+  if ([_printer stringForKey:@"DefaultManualFeed" inTable:@"PPD"] != nil) {
+    [_paperSource insertItemWithTitle:GBPrintString(@"Manual Feed") atIndex:0];
+    [[_paperSource itemAtIndex:0] setRepresentedObject:@"ManualFeed/True"];
+    if ([[features objectForKey:@"ManualFeed"] isEqual:@"ManualFeed/True"]) {
+      [_paperSource selectItemAtIndex:0];
+    }
+    else if ([_paperSource numberOfItems] == 1) {
+      [_paperSource removeAllItems];
+    }
+  }
+}
+
+/* The feature chosen in a popup, or nil where it is the printer's default
+ * (a job without the feature gets the default anyway). */
+- (NSString *)gbChosenFeature:(NSPopUpButton *)popUp option:(NSString *)key
+{
+  NSString *chosen = [[popUp selectedItem] representedObject];
+  NSString *standard =
+      [NSString stringWithFormat:@"%@/%@", key,
+                                 [_printer stringForKey:[@"Default" stringByAppendingString:key]
+                                                inTable:@"PPD"]];
+  if (chosen == nil || [chosen isEqual:standard]) {
+    return nil;
+  }
+  return chosen;
 }
 
 - (void)gbPagesChosen:(id)sender
@@ -913,9 +997,12 @@ static void GBPrintEndDialog(NSInteger code)
   [self gbSelectAllPages:YES];
   [_fromPage setStringValue:@""];
   [_toPage setStringValue:@""];
-  [_perSheet selectItemWithTitle:[NSString stringWithFormat:@"%d", (perSheet >= 4)   ? 4
-                                                                   : (perSheet >= 2) ? 2
-                                                                                     : 1]];
+  if ([_perSheet indexOfItemWithTitle:[NSString stringWithFormat:@"%d", perSheet]] < 0) {
+    perSheet = 1;
+  }
+  [_perSheet selectItemWithTitle:[NSString stringWithFormat:@"%d", perSheet]];
+  [self gbFillPrinterOptions:[dict objectForKey:NSPrintJobFeatures]];
+  [self gbLayout];
   [_status setStringValue:@""];
   _saveFile = nil;
   _pickedJob = GBPickedCancel;
@@ -940,6 +1027,38 @@ static void GBPrintEndDialog(NSInteger code)
   }
   [dict setObject:[NSNumber numberWithInt:[[_perSheet titleOfSelectedItem] intValue]]
            forKey:NSPrintPagesPerSheet];
+
+  /* Job features in the stock panel's form, "Option/Choice" under the
+   * option's name; the CUPS backend passes them on as job options. */
+  NSMutableDictionary *features = [[dict objectForKey:NSPrintJobFeatures] mutableCopy];
+  if (features == nil) {
+    features = [NSMutableDictionary dictionary];
+  }
+  [features removeObjectsForKeys:@[ @"Resolution", @"InputSlot", @"ManualFeed" ]];
+  [dict removeObjectForKey:NSPrintPaperFeed];
+  [dict removeObjectForKey:NSPrintManualFeed];
+  NSString *resolution = [self gbChosenFeature:_resolution option:@"Resolution"];
+  if (resolution != nil) {
+    [features setObject:resolution forKey:@"Resolution"];
+  }
+  NSString *source = [[_paperSource selectedItem] representedObject];
+  if ([source isEqual:@"ManualFeed/True"]) {
+    [features setObject:source forKey:@"ManualFeed"];
+    [dict setObject:[NSNumber numberWithBool:YES] forKey:NSPrintManualFeed];
+  }
+  else if (source != nil) {
+    [dict setObject:source forKey:NSPrintPaperFeed];
+    source = [self gbChosenFeature:_paperSource option:@"InputSlot"];
+    if (source != nil) {
+      [features setObject:source forKey:@"InputSlot"];
+    }
+  }
+  if ([features count] > 0) {
+    [dict setObject:features forKey:NSPrintJobFeatures];
+  }
+  else {
+    [dict removeObjectForKey:NSPrintJobFeatures];
+  }
 
   /* A path left from an earlier Save as PDF would send this job to that
    * file too: the CUPS backend writes wherever the key points. */

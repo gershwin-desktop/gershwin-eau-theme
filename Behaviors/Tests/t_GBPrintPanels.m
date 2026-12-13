@@ -169,7 +169,8 @@ int main(int argc, char **argv)
   PASS(result == NSCancelButton, "Cancel ends page setup with Cancel (got %ld)", (long)result);
   PASS([info orientation] == NSLandscapeOrientation, "Cancel keeps landscape");
 
-  /* Print: 3 uncollated copies of pages 2 to 4, two pages per sheet. */
+  /* Print: 3 uncollated copies of pages 2 to 4, six pages per sheet, the
+   * printer's last resolution. */
   info = [[[NSPrintInfo alloc] initWithDictionary: nil] autorelease];
   dict = [info dictionary];
   [dict setObject: @"/tmp/stale.pdf" forKey: NSPrintSavePath];
@@ -179,7 +180,8 @@ int main(int argc, char **argv)
     [control(d, @"rangePages") performClick: nil];
     [control(d, @"fromPage") setIntValue: 2];
     [control(d, @"toPage") setIntValue: 4];
-    [control(d, @"perSheet") selectItemWithTitle: @"2"];
+    [control(d, @"perSheet") selectItemWithTitle: @"6"];
+    [control(d, @"resolution") selectItem: [control(d, @"resolution") lastItem]];
     [control(d, @"print") performClick: nil];
   });
   result = [panel runModalWithPrintInfo: info];
@@ -192,7 +194,23 @@ int main(int argc, char **argv)
        && [[dict objectForKey: NSPrintFirstPage] intValue] == 2
        && [[dict objectForKey: NSPrintLastPage] intValue] == 4,
        "the page range is written");
-  PASS([[dict objectForKey: NSPrintPagesPerSheet] intValue] == 2, "pages per sheet are written");
+  PASS([[dict objectForKey: NSPrintPagesPerSheet] intValue] == 6, "pages per sheet are written");
+  {
+    /* The resolution row is there only for a printer whose PPD has one. */
+    NSPopUpButton *resolution = control(panel, @"resolution");
+    NSString *chosen = [[resolution lastItem] representedObject];
+    NSString *standard = [[info printer] stringForKey: @"DefaultResolution" inTable: @"PPD"];
+
+    if (chosen != nil
+        && ![chosen isEqual: [@"Resolution/" stringByAppendingString: standard]])
+      {
+        PASS([[[dict objectForKey: NSPrintJobFeatures] objectForKey: @"Resolution"]
+               isEqual: chosen], "the chosen resolution is a job feature (%s)",
+             [chosen UTF8String]);
+      }
+    PASS([[dict objectForKey: NSPrintJobFeatures] objectForKey: @"InputSlot"] == nil,
+         "the default paper source adds no job feature");
+  }
   PASS([[info jobDisposition] isEqual: NSPrintSpoolJob], "Print spools the job");
   PASS([dict objectForKey: NSPrintSavePath] == nil,
        "a save path left from earlier does not send the job to a file");

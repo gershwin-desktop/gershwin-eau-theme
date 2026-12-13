@@ -26,3 +26,6 @@
 "Save as PDF..." = "Guardar como PDF...";
 "Save as PostScript..." = "Guardar como PostScript...";
 "Preview" = "Previsualizar";
+"Resolution:" = "Resolución:";
+"Paper Source:" = "Origen del papel:";
+"Manual Feed" = "Alimentación manual";
