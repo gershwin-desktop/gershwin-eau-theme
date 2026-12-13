@@ -240,6 +240,39 @@ static void _gb_swizzleMenuWindowFrameMethods(void)
     }
 }
 
+/* Where the pointer was when an item was chosen.  The tracking loop asks
+ * where the pointer is only after the chosen item has blinked, and a
+ * pointer that has left the menu by then would cancel the choice. */
+static BOOL _gb_chosenPointerPinned = NO;
+static NSPoint _gb_chosenPointerLocation;
+
+static NSPoint (*s_orig_menuPanelMouseLocation)(id, SEL) = NULL;
+
+static NSPoint s_gb_menuPanelMouseLocation(id self, SEL _cmd)
+{
+  if (_gb_chosenPointerPinned)
+    {
+      return [(NSWindow *)self convertScreenToBase: _gb_chosenPointerLocation];
+    }
+  return s_orig_menuPanelMouseLocation(self, _cmd);
+}
+
+static void _gb_swizzleMenuPanelMouseLocation(void)
+{
+  Class menuPanelClass = objc_getClass("NSMenuPanel");
+  if (!menuPanelClass)
+    {
+      return;
+    }
+  Method m = class_getInstanceMethod(menuPanelClass,
+                                     @selector(mouseLocationOutsideOfEventStream));
+  if (m)
+    {
+      s_orig_menuPanelMouseLocation = (NSPoint (*)(id, SEL))method_getImplementation(m);
+      _gb_overrideOnMenuPanel(menuPanelClass, m, (IMP)s_gb_menuPanelMouseLocation);
+    }
+}
+
 /* ---- Tracked windows + active tracking counter ---- */
 static volatile int _gb_activeTrackingCount = 0;
 static __weak NSMenuView *_gb_trackedMenuView = nil;
@@ -416,6 +449,8 @@ static BOOL (*s_orig_trackWithEvent)(id, SEL, id) = NULL;
 
 static BOOL s_gb_trackWithEvent(id self, SEL _cmd, NSEvent *event)
 {
+  /* A menu opened by the chosen item's action tracks the real pointer. */
+  _gb_chosenPointerPinned = NO;
   _gb_activeTrackingCount++;
   _gb_trackedMenuView = (NSMenuView *)self;
   BOOL result = NO;
@@ -427,7 +462,10 @@ static BOOL s_gb_trackWithEvent(id self, SEL _cmd, NSEvent *event)
   @catch (NSException *e) {}
   _gb_activeTrackingCount--;
   if (_gb_activeTrackingCount == 0)
-    _gb_trackedMenuView = nil;
+    {
+      _gb_trackedMenuView = nil;
+      _gb_chosenPointerPinned = NO;
+    }
   NSDebugLog(@"GB+Menu: trackWithEvent end tracking=%d",
              _gb_activeTrackingCount);
   _gb_withdrawX11MenuWindows(nil);
@@ -624,6 +662,8 @@ static NSEvent* s_gb_nextEventMatchingMask(id self, SEL _cmd, NSUInteger mask, N
               NSInteger index = [target indexOfItemAtPoint: p];
               if (index >= 0 && index == [target highlightedItemIndex])
                 {
+                  _gb_chosenPointerLocation = [NSEvent mouseLocation];
+                  _gb_chosenPointerPinned = YES;
                   GBBlinkChosenMenuItem(target, index);
                 }
             }
@@ -880,6 +920,7 @@ static void GBInstallNSMenuSwizzles(void)
   // menu windows to the bottom screen border. This catches ALL menu
   // positioning regardless of which code path is used.
   _gb_swizzleMenuWindowFrameMethods();
+  _gb_swizzleMenuPanelMouseLocation();
 
   // Swizzle NSMenuPanel orderFrontRegardless to enforce the invariant that
   // no new menu panel is ever shown on top of panels left open by an earlier
