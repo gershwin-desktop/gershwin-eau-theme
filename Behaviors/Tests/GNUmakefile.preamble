@@ -124,3 +124,8 @@ t_GBClickOrdering_TOOL_LIBS += -lgnustep-gui -lgnustep-base -lX11
 
 # Loads the built bundle at runtime, like the file panel test.
 t_GBPrintPanels_TOOL_LIBS += -lgnustep-gui -lgnustep-base
+
+# A panel used as a sheet and then run as a modal dialog, from the built
+# bundle like the file panel test; the window manager's hints are read
+# through Xlib.
+t_GBSheetReuse_TOOL_LIBS += -lgnustep-gui -lgnustep-base -lX11

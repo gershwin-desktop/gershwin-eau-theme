@@ -421,8 +421,12 @@ BOOL GBSheetEnd(NSWindow *sheet, NSInteger returnCode)
     GBSheetStopAnimation(s);
     s->active = NO;
     [sheet orderOut:nil];
-    GBSheetX11Detach(sheet);
+    /* libs-back writes "no parent" as WM_TRANSIENT_FOR the root window,
+     * and the window manager then frames the panel as nobody's dialog
+     * without a title bar the next time it is shown on its own; the
+     * detach after it deletes the hint. */
     [sheet setParentWindow:nil];
+    GBSheetX11Detach(sheet);
     if ([parent respondsToSelector:@selector(setAttachedSheet:)]) {
       [parent setAttachedSheet:nil];
     }
