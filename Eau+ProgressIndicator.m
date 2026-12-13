@@ -422,12 +422,17 @@ static const CGFloat EAU_SPINNER_DARK   = 0.80; /* 80% gray, darkest */
       @try
         {
           [proxy setProgressVisible: NO];
+          return;
         }
       @catch (NSException *e)
         {
           dockProgressProxy = nil;
         }
     }
+  /* No indicator draws any more to restart the timer, so a hide lost to a
+   * broken connection (or to the reconnect throttle) would leave the bar on
+   * the Dock icon for good.  Try again until it gets through. */
+  [dockHideTimer restart];
 }
 
 @end
