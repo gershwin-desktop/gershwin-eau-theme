@@ -159,6 +159,54 @@ int main(int argc, char **argv)
          "the scale is written as a factor");
   }
 
+  /* A custom paper size from the stock Page Setup's defaults key is
+   * offered and brings its margins.  The global domain is put back after. */
+  {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    NSDictionary *saved = [defaults persistentDomainForName: NSGlobalDomain];
+    NSMutableDictionary *global = [[saved mutableCopy] autorelease];
+    NSDictionary *card = [NSDictionary dictionaryWithObjectsAndKeys:
+      @"{360, 216}", @"PaperSize", @"18", @"TopMargin", @"20", @"BottomMargin",
+      @"22", @"LeftMargin", @"24", @"RightMargin", nil];
+    NSPrintInfo *cardInfo = [[[NSPrintInfo alloc] initWithDictionary: nil] autorelease];
+
+    if (global == nil)
+      {
+        global = [NSMutableDictionary dictionary];
+      }
+    [global setObject: [NSDictionary dictionaryWithObject: card forKey: @"Test Card"]
+               forKey: @"GSPageLayoutCustomPaperSizes"];
+    [global setObject: @"Points" forKey: @"NSMeasurementUnit"];
+    [defaults setPersistentDomain: global forName: NSGlobalDomain];
+
+    player = playSoon(layout, ^(NSWindow *d) {
+      NSPopUpButton *papers = control(d, @"papers");
+      [papers selectItemWithTitle: @"Test Card"];
+      [papers sendAction: [papers action] to: [papers target]];
+      keptUp = [[control(d, @"paperNote") stringValue] hasSuffix: @" pt"];
+      [control(d, @"landscape") performClick: nil];
+      [control(d, @"ok") performClick: nil];
+    });
+    result = [layout runModalWithPrintInfo: cardInfo];
+    [player done];
+    if (saved != nil)
+      {
+        [defaults setPersistentDomain: saved forName: NSGlobalDomain];
+      }
+    else
+      {
+        [defaults removePersistentDomainForName: NSGlobalDomain];
+      }
+    PASS(result == NSOKButton, "page setup with a custom paper ends with OK");
+    PASS(keptUp, "sizes are shown in the NSMeasurementUnit (points)");
+    PASS([[cardInfo paperName] isEqual: @"Test Card"], "the custom paper is written");
+    PASS(NSEqualSizes([cardInfo paperSize], NSMakeSize(360, 216)),
+         "its size is written, landscape");
+    PASS([cardInfo topMargin] == 18 && [cardInfo bottomMargin] == 20
+         && [cardInfo leftMargin] == 22 && [cardInfo rightMargin] == 24,
+         "its margins are written");
+  }
+
   /* Page Setup Cancel leaves the print info alone. */
   player = playSoon(layout, ^(NSWindow *d) {
     [control(d, @"portrait") performClick: nil];

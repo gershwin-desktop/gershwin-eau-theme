@@ -29,3 +29,5 @@
 "Resolution:" = "Résolution :";
 "Paper Source:" = "Source du papier :";
 "Manual Feed" = "Alimentation manuelle";
+"%@ by %@ pt" = "%@ sur %@ pt";
+"%@ by %@ pi" = "%@ sur %@ pi";

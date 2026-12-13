@@ -199,6 +199,56 @@ static void GBPrintEndDialog(NSInteger code)
   [NSApp stopModalWithCode:code];
 }
 
+/* Items of the paper popup that are the user's own sizes. */
+static const NSInteger kCustomPaperTag = 1;
+
+/* A custom paper's size from GSPageLayoutCustomPaperSizes, where the stock
+ * Page Setup kept it as an NSValue or its string form. */
+static NSSize GBCustomPaperSize(NSDictionary *paper)
+{
+  id size = [paper objectForKey:@"PaperSize"];
+  if ([size isKindOfClass:[NSValue class]]) {
+    return [size sizeValue];
+  }
+  if ([size isKindOfClass:[NSString class]]) {
+    return NSSizeFromString(size);
+  }
+  [NSException raise:NSInvalidArgumentException
+              format:@"GSPageLayoutCustomPaperSizes: no PaperSize in %@", paper];
+  return NSZeroSize;
+}
+
+/* The unit sizes are shown in: NSMeasurementUnit where the user set one,
+ * as the stock Page Setup read it, else the locale's.  Gives the factor
+ * from points and the format of "width by height". */
+static NSString *GBMeasurementFormat(double *factor)
+{
+  NSString *unit = [[NSUserDefaults standardUserDefaults] stringForKey:@"NSMeasurementUnit"];
+  if (unit == nil) {
+    BOOL metric = [[[NSLocale currentLocale] objectForKey:NSLocaleUsesMetricSystem] boolValue];
+    unit = metric ? @"Centimeters" : @"Inches";
+  }
+  if ([unit caseInsensitiveCompare:@"Centimeters"] == NSOrderedSame) {
+    *factor = 2.54 / 72.0;
+    return GBPrintString(@"%@ by %@ cm");
+  }
+  if ([unit caseInsensitiveCompare:@"Inches"] == NSOrderedSame) {
+    *factor = 1.0 / 72.0;
+    return GBPrintString(@"%@ by %@ in");
+  }
+  if ([unit caseInsensitiveCompare:@"Points"] == NSOrderedSame) {
+    *factor = 1.0;
+    return GBPrintString(@"%@ by %@ pt");
+  }
+  if ([unit caseInsensitiveCompare:@"Picas"] == NSOrderedSame) {
+    *factor = 1.0 / 12.0;
+    return GBPrintString(@"%@ by %@ pi");
+  }
+  [NSException raise:NSInvalidArgumentException
+              format:@"NSMeasurementUnit %@ is not Centimeters, Inches, Points or Picas", unit];
+  return nil;
+}
+
 #pragma mark - Page Setup
 
 @interface GBPageLayout : NSPageLayout <NSTextFieldDelegate>
@@ -208,6 +258,7 @@ static void GBPrintEndDialog(NSInteger code)
   NSPrintInfo *_info;
   NSView *_accessory;
   NSPrinter *_printer;
+  NSDictionary *_customPapers;
   NSPopUpButton *_printers;
   NSTextField *_printerNote;
   NSPopUpButton *_papers;
@@ -353,13 +404,23 @@ static void GBPrintEndDialog(NSInteger code)
 - (void)gbFillPapersSelecting:(NSString *)paperName
 {
   NSArray *names = [_printer stringListForKey:@"PageSize" inTable:@"PPD"];
+  NSArray *custom = [[_customPapers allKeys] sortedArrayUsingSelector:@selector(compare:)];
   [_papers removeAllItems];
   for (NSString *name in names) {
     [_papers addItemWithTitle:GBPPDTitle(_printer, @"PageSize", name)];
     [[_papers lastItem] setRepresentedObject:name];
   }
-  [_papers setEnabled:([names count] > 0)];
-  if ([names count] == 0) {
+  /* The stock Page Setup offered these on its Custom Paper Size tab. */
+  if ([custom count] > 0 && [names count] > 0) {
+    [[_papers menu] addItem:[NSMenuItem separatorItem]];
+  }
+  for (NSString *name in custom) {
+    [_papers addItemWithTitle:name];
+    [[_papers lastItem] setRepresentedObject:name];
+    [[_papers lastItem] setTag:kCustomPaperTag];
+  }
+  [_papers setEnabled:([names count] + [custom count] > 0)];
+  if ([names count] + [custom count] == 0) {
     [_paperNote setStringValue:@""];
     return;
   }
@@ -372,13 +433,22 @@ static void GBPrintEndDialog(NSInteger code)
   [self gbShowPaperSize];
 }
 
-/* Width by height of the chosen paper, in the unit of the user's locale. */
+/* The chosen paper's size in points, portrait. */
+- (NSSize)gbChosenPaperSize
+{
+  NSMenuItem *item = (NSMenuItem *)[_papers selectedItem];
+  if ([item tag] == kCustomPaperTag) {
+    return GBCustomPaperSize([_customPapers objectForKey:[item representedObject]]);
+  }
+  return [_printer pageSizeForPaper:[item representedObject]];
+}
+
+/* Width by height of the chosen paper, in the user's unit. */
 - (void)gbShowPaperSize
 {
-  NSSize size = [_printer pageSizeForPaper:[[_papers selectedItem] representedObject]];
-  BOOL metric = [[[NSLocale currentLocale] objectForKey:NSLocaleUsesMetricSystem] boolValue];
-  double factor = metric ? 2.54 / 72.0 : 1.0 / 72.0;
-  NSString *format = metric ? GBPrintString(@"%@ by %@ cm") : GBPrintString(@"%@ by %@ in");
+  NSSize size = [self gbChosenPaperSize];
+  double factor;
+  NSString *format = GBMeasurementFormat(&factor);
   NSString *width = [NSString localizedStringWithFormat:@"%.2f", size.width * factor];
   NSString *height = [NSString localizedStringWithFormat:@"%.2f", size.height * factor];
   [_paperNote setStringValue:[NSString stringWithFormat:format, width, height]];
@@ -458,6 +528,8 @@ static void GBPrintEndDialog(NSInteger code)
   NSNumber *scale = [[_info dictionary] objectForKey:NSPrintScalingFactor];
 
   [self gbBuildIfNeeded];
+  _customPapers = [[[NSUserDefaults standardUserDefaults] persistentDomainForName:NSGlobalDomain]
+      objectForKey:@"GSPageLayoutCustomPaperSizes"];
   _printer = [_info printer];
   [_printers removeAllItems];
   if ([names count] == 0) {
@@ -485,7 +557,15 @@ static void GBPrintEndDialog(NSInteger code)
   if (paperName != nil) {
     [_info setPaperName:paperName];
     /* -setPaperName: takes the size from the default printer's PPD. */
-    [_info setPaperSize:[_printer pageSizeForPaper:paperName]];
+    [_info setPaperSize:[self gbChosenPaperSize]];
+  }
+  if ([[_papers selectedItem] tag] == kCustomPaperTag) {
+    /* A custom paper brings its own margins, as on the stock tab. */
+    NSDictionary *paper = [_customPapers objectForKey:paperName];
+    [_info setTopMargin:[[paper objectForKey:@"TopMargin"] doubleValue]];
+    [_info setBottomMargin:[[paper objectForKey:@"BottomMargin"] doubleValue]];
+    [_info setLeftMargin:[[paper objectForKey:@"LeftMargin"] doubleValue]];
+    [_info setRightMargin:[[paper objectForKey:@"RightMargin"] doubleValue]];
   }
   [_info setOrientation:orientation];
   [[_info dictionary] setObject:[NSNumber numberWithDouble:[_scale intValue] / 100.0]

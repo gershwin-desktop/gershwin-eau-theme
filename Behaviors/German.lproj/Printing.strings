@@ -29,3 +29,5 @@
 "Resolution:" = "Auflösung:";
 "Paper Source:" = "Papierzufuhr:";
 "Manual Feed" = "Manueller Einzug";
+"%@ by %@ pt" = "%@ x %@ pt";
+"%@ by %@ pi" = "%@ x %@ pi";
