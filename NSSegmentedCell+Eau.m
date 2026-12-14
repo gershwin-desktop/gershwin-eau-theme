@@ -2,6 +2,18 @@
 #import "EauInsetGlyph.h"
 #import <objc/runtime.h>
 
+/* NSCell hands its typing attributes out retained, which its name does
+ * not tell ARC; called through a type that says so, ARC releases them. */
+typedef NSDictionary *(*EauRetainedAttributesIMP)(id, SEL) __attribute__((ns_returns_retained));
+
+static NSDictionary *EauTypingAttributes(NSCell *cell)
+{
+  SEL sel = @selector(_nonAutoreleasedTypingAttributes);
+  EauRetainedAttributesIMP imp = (EauRetainedAttributesIMP)[cell methodForSelector: sel];
+
+  return imp(cell, sel);
+}
+
 // @interface NSSegmentedCell(EauTheme)
 @interface Eau(NSSegmentedCell)
 @end
@@ -240,7 +252,7 @@ static NSInteger EauSegmentBeingDrawn = -1;
     {
       /* The caller passed x + off and w - off with off = (W - textWidth) / 2,
          which solves to off = w - textWidth; undo it to get the segment frame. */
-      CGFloat textWidth = [string sizeWithAttributes: [self _nonAutoreleasedTypingAttributes]].width;
+      CGFloat textWidth = [string sizeWithAttributes: EauTypingAttributes(self)].width;
       CGFloat off = frame.size.width - textWidth;
 
       frame.origin.x -= off;
@@ -251,7 +263,7 @@ static NSInteger EauSegmentBeingDrawn = -1;
     {
       /* Light text with a soft dark shadow on the dark selected fill. */
       NSMutableDictionary *attributes =
-        [[self _nonAutoreleasedTypingAttributes] mutableCopy];
+        [EauTypingAttributes(self) mutableCopy];
       NSSize size = [string sizeWithAttributes: attributes];
       NSShadow *shadow = [[NSShadow alloc] init];
 
