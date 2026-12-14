@@ -1631,7 +1631,7 @@ static void setKeyEquivalent(NSButton *button)
         SEL swizzledInitSel = @selector(eau_initWithoutGModel);
         
         // Add the swizzled init method to GSAlertPanel dynamically
-        Method initHelperMethod = class_getInstanceMethod([EauAlertPanel class], @selector(eau_initWithoutGModelHelper));
+        Method initHelperMethod = class_getInstanceMethod(objc_getClass("EauAlertPanel"), @selector(eau_initWithoutGModelHelper));
         if (initHelperMethod)
         {
             class_addMethod(gsAlertPanelClass,

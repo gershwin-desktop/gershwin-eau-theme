@@ -95,7 +95,7 @@ static EauProgressView *EauEauProgressViewFor(NSProgressIndicator *indicator)
 
 + (void) load
 {
-  Class cls = [NSProgressIndicator class];
+  Class cls = objc_getClass("NSProgressIndicator");
 
   EauSwizzle(cls, @selector(initWithFrame:), @selector(eau_initWithFrame:));
   EauSwizzle(cls, @selector(initWithCoder:), @selector(eau_initWithCoder:));

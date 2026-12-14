@@ -18,8 +18,8 @@
 + (void) load
 {
   // Exchange the initTextCell: method to set the small font by default
-  Method originalInit = class_getInstanceMethod([NSTableHeaderCell class], @selector(initTextCell:));
-  Method eauInit = class_getInstanceMethod([NSTableHeaderCell class], @selector(eau_initTextCell:));
+  Method originalInit = class_getInstanceMethod(objc_getClass("NSTableHeaderCell"), @selector(initTextCell:));
+  Method eauInit = class_getInstanceMethod(objc_getClass("NSTableHeaderCell"), @selector(eau_initTextCell:));
   
   if (originalInit && eauInit)
     {
