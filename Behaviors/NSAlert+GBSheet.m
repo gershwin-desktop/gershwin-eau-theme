@@ -29,7 +29,7 @@
 
 + (void)load
 {
-  Class cls = [NSAlert class];
+  Class cls = objc_getClass("NSAlert");
 
   GBSheetSwizzle(cls, @selector(beginSheetModalForWindow:modalDelegate:didEndSelector:contextInfo:),
                  @selector(gb_beginSheetModalForWindow:modalDelegate:didEndSelector:contextInfo:));

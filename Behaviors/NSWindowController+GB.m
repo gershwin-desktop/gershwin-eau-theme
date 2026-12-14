@@ -79,7 +79,7 @@ static void GBCascade(NSWindow *window, Class kind)
 
 + (void)load
 {
-  GBSwizzleMethod([NSWindowController class], @selector(_windowDidLoad),
+  GBSwizzleMethod(objc_getClass("NSWindowController"), @selector(_windowDidLoad),
                   @selector(gb_cascadeWindowDidLoad));
 }
 

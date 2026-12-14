@@ -192,12 +192,12 @@ static NSEvent *gb_nextEventMatchingMask(id self, SEL _cmd, NSUInteger mask, NSD
  * is guaranteed to exist here. */
 + (void)load
 {
-  Class viewClass = [NSMenuView class];
+  Class viewClass = objc_getClass("NSMenuView");
   SEL attachSel = @selector(attachSubmenuForItemAtIndex:);
   SEL gbAttachSel = @selector(gb_attachSubmenuForItemAtIndex:);
   Method attach = class_getInstanceMethod(viewClass, attachSel);
   Method gbAttach = class_getInstanceMethod(viewClass, gbAttachSel);
-  Method next = class_getInstanceMethod([NSApplication class],
+  Method next = class_getInstanceMethod(objc_getClass("NSApplication"),
                                         @selector(nextEventMatchingMask:untilDate:inMode:dequeue:));
   if (attach == NULL || gbAttach == NULL || next == NULL) {
     NSLog(@"GershwinBehaviors: menu safe triangle not installed");

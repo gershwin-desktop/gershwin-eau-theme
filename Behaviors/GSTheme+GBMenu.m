@@ -60,7 +60,7 @@ static void GBExchange(Class cls, SEL original, SEL replacement)
 
 + (void)load
 {
-  Class cls = [GSTheme class];
+  Class cls = objc_getClass("GSTheme");
   GBExchange(cls, @selector(setMenu:forWindow:), @selector(gb_setMenu:forWindow:));
   GBExchange(cls, @selector(modifyRect:forMenu:isHorizontal:),
              @selector(gb_modifyRect:forMenu:isHorizontal:));

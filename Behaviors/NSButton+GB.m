@@ -28,7 +28,7 @@
 
 + (void) load
 {
-  Class cls = [NSButton class];
+  Class cls = objc_getClass("NSButton");
 
   // keyDown: swizzle
   {

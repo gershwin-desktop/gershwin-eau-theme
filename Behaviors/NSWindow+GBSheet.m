@@ -315,7 +315,7 @@ static void GBAddMissing(Class cls, SEL sel, IMP imp, const char *types)
 
 + (void)load
 {
-  Class cls = [NSWindow class];
+  Class cls = objc_getClass("NSWindow");
   char types[64];
 
   GBSheetSwizzle(cls, @selector(beginSheet:completionHandler:),
@@ -335,7 +335,7 @@ static void GBAddMissing(Class cls, SEL sel, IMP imp, const char *types)
                (IMP)GBWindowBeginCriticalSheet, types);
   GBAddMissing(cls, @selector(sheets), (IMP)GBWindowSheets, "@@:");
 
-  GBSheetSwizzle([GSWindowDecorationView class], @selector(drawRect:), @selector(gb_drawRect:));
+  GBSheetSwizzle(objc_getClass("GSWindowDecorationView"), @selector(drawRect:), @selector(gb_drawRect:));
 }
 
 - (void)gb_beginSheet:(NSWindow *)sheet

@@ -37,8 +37,8 @@ static __unsafe_unretained NSScroller *GBOptionClickedScroller = nil;
 
 + (void)load
 {
-  GBSwizzleMethod([NSScroller class], @selector(mouseDown:), @selector(gb_scrollerMouseDown:));
-  GBSwizzleMethod([GSTheme class], @selector(scrollerScrollsByPageForScroller:),
+  GBSwizzleMethod(objc_getClass("NSScroller"), @selector(mouseDown:), @selector(gb_scrollerMouseDown:));
+  GBSwizzleMethod(objc_getClass("GSTheme"), @selector(scrollerScrollsByPageForScroller:),
                   @selector(gb_scrollerScrollsByPageForScroller:));
 }
 

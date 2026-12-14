@@ -107,7 +107,7 @@ static void GBSwizzle(Class cls, SEL original, SEL swizzled)
 
 + (void) load
 {
-  Class cls = [NSTableView class];
+  Class cls = objc_getClass("NSTableView");
 
   GBSwizzle(cls, @selector(setColumnAutoresizingStyle:),
             @selector(gb_setColumnAutoresizingStyle:));

@@ -35,7 +35,7 @@ static char GBAlertRetiredPanelKey;
 
 + (void)load
 {
-  Class alertClass = [NSAlert class];
+  Class alertClass = objc_getClass("NSAlert");
   SEL origSel = @selector(runModal);
   SEL newSel = @selector(gb_runModal);
   Method origMethod = class_getInstanceMethod(alertClass, origSel);

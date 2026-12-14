@@ -105,11 +105,11 @@ GBInstallScrollWheel(Class cls, GBScrollWheelIMP replacement)
 
 + (void) load
 {
-  sliderOriginal = GBInstallScrollWheel([NSSlider class], GBSliderScrollWheel);
-  popUpOriginal = GBInstallScrollWheel([NSPopUpButton class], GBPopUpScrollWheel);
-  stepperOriginal = GBInstallScrollWheel([NSStepper class], GBStepperScrollWheel);
-  segmentedOriginal = GBInstallScrollWheel([NSSegmentedControl class], GBSegmentedScrollWheel);
-  fieldOriginal = GBInstallScrollWheel([NSTextField class], GBFieldScrollWheel);
+  sliderOriginal = GBInstallScrollWheel(objc_getClass("NSSlider"), GBSliderScrollWheel);
+  popUpOriginal = GBInstallScrollWheel(objc_getClass("NSPopUpButton"), GBPopUpScrollWheel);
+  stepperOriginal = GBInstallScrollWheel(objc_getClass("NSStepper"), GBStepperScrollWheel);
+  segmentedOriginal = GBInstallScrollWheel(objc_getClass("NSSegmentedControl"), GBSegmentedScrollWheel);
+  fieldOriginal = GBInstallScrollWheel(objc_getClass("NSTextField"), GBFieldScrollWheel);
 }
 
 @end

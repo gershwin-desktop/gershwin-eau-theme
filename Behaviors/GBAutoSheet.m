@@ -210,7 +210,7 @@ NSWindow *GBAutoSheetParentFor(NSWindow *dialog)
 
 + (void)load
 {
-  Class cls = [NSApplication class];
+  Class cls = objc_getClass("NSApplication");
 
   GBSheetSwizzle(cls, @selector(beginModalSessionForWindow:),
                  @selector(gb_beginModalSessionForWindow:));
