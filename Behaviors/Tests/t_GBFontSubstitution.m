@@ -11,7 +11,20 @@
  * otherwise get 13 pt text whatever they choose. Needs an X display. */
 
 #import <AppKit/AppKit.h>
+#import <objc/runtime.h>
 #import "Testing.h"
+
+/* Counts the descriptor lookups behind a replacement: each one is a
+ * fontconfig match, which a title bar redrawn per frame cannot afford. */
+static int descriptorLookups = 0;
+
+@implementation NSFont (DescriptorLookupCount)
++ (NSFont *) countingFontWithDescriptor: (NSFontDescriptor *)descriptor size: (CGFloat)size
+{
+  descriptorLookups++;
+  return [self countingFontWithDescriptor: descriptor size: size];
+}
+@end
 
 int main(void)
 {
@@ -39,6 +52,14 @@ int main(void)
       PASS([small pointSize] == 9,
            "another size gets its own replacement (got %.1f)",
            [small pointSize]);
+
+      method_exchangeImplementations(
+        class_getClassMethod([NSFont class], @selector(fontWithDescriptor:size:)),
+        class_getClassMethod([NSFont class],
+                             @selector(countingFontWithDescriptor:size:)));
+      NSFont *again = [NSFont fontWithName: @"NoSuchFamilyAnywhere" size: 96];
+      PASS(again == big && descriptorLookups == 0,
+           "asking again reuses the replacement (%d lookups)", descriptorLookups);
     }
   return 0;
 }

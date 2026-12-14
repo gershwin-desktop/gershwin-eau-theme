@@ -273,6 +273,16 @@ static NSFont *GBFallbackFont(void)
 
 + (NSFont *)gb_fontWithName:(NSString *)name size:(CGFloat)size
 {
+  // Replacements per (name, size) for names this system does not have.  The
+  // installed families do not change during a run (see GBFontFamilies), and
+  // building a replacement is a fontconfig match: the window manager asks
+  // for its title font on every title bar it draws.
+  static NSMutableDictionary *replacements = nil;
+  NSString *key = [NSString stringWithFormat: @"%@\v%.1f", name ?: @"", size];
+  NSFont *replacement = [replacements objectForKey: key];
+  if (replacement != nil)
+    return replacement;
+
   NSFont *base = [self gb_fontWithName:name size:size];
   if (base == nil)
     {
@@ -284,7 +294,14 @@ static NSFont *GBFallbackFont(void)
       NSFont *usable = GBAvailableFamily() ? GBFallbackFont() : nil;
       if (usable == nil)
         return nil;
-      return [NSFont fontWithDescriptor: [usable fontDescriptor] size: size];
+      replacement = [NSFont fontWithDescriptor: [usable fontDescriptor] size: size];
+      if (replacement != nil)
+        {
+          if (replacements == nil)
+            replacements = [NSMutableDictionary dictionary];
+          [replacements setObject: replacement forKey: key];
+        }
+      return replacement;
     }
   return base;
 }
