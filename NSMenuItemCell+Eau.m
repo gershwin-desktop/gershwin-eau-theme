@@ -312,7 +312,10 @@ NSImage *EauDisabledIconCopy(NSImage *image)
 
 // Swizzled implementation for textColor - returns lighter grey for disabled menu items
 - (NSColor *)eau_textColor {
-  if (EauThemeIsActive() && ![self isEnabled]) {
+  /* A title in the menu bar is never grayed out, even when every item below
+     it is disabled; only the items inside the menu are. */
+  if (EauThemeIsActive() && ![self isEnabled]
+      && !([[self menuView] isHorizontal] && [[self menuItem] hasSubmenu])) {
     return EauDisabledMenuTextColor();
   }
   return [self eau_textColor];
