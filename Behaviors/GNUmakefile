@@ -18,7 +18,7 @@ GershwinBehaviors_RESOURCE_FILES = $(wildcard Resources/*.tiff)
 
 # Strings of the dialogs the bundle builds itself (Page Setup, Print).
 GershwinBehaviors_LANGUAGES = English German French Spanish Italian
-GershwinBehaviors_LOCALIZED_RESOURCE_FILES = Printing.strings
+GershwinBehaviors_LOCALIZED_RESOURCE_FILES = Printing.strings ColorPanel.strings
 
 ADDITIONAL_OBJCFLAGS += -fobjc-arc -fobjc-arc-exceptions
 ADDITIONAL_LDFLAGS += -lX11

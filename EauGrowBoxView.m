@@ -173,6 +173,11 @@ static const NSInteger EauGrowBoxViewTag = 0xEA0B0;
   if (!([window styleMask] & NSResizableWindowMask))
     return;
 
+  // A grow box on a window whose smallest and largest size are the same
+  // would promise a resize that never happens
+  if (NSEqualSizes([window minSize], [window maxSize]))
+    return;
+
   NSView *contentView = [window contentView];
   if (!contentView)
     return;
