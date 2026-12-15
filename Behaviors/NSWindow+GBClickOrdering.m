@@ -170,7 +170,7 @@ static void GBFinishDelayedOrdering(NSWindow *window)
 
 + (void) load
 {
-  GBSwizzleMethod([NSWindow class], @selector(sendEvent:),
+  GBSwizzleMethod(objc_getClass("NSWindow"), @selector(sendEvent:),
                   @selector(gb_clickOrderingSendEvent:));
 }
 
@@ -228,7 +228,7 @@ static void GBFinishDelayedOrdering(NSWindow *window)
 
 + (void) load
 {
-  GBSwizzleMethod([NSApplication class], @selector(preventWindowOrdering),
+  GBSwizzleMethod(objc_getClass("NSApplication"), @selector(preventWindowOrdering),
                   @selector(gb_preventWindowOrdering));
 }
 

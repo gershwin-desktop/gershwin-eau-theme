@@ -542,7 +542,7 @@ static void GBPopoverTell(NSPopover *popover, NSString *name, SEL delegateSelect
 
 + (void)load
 {
-  Class cls = [NSPopover class];
+  Class cls = objc_getClass("NSPopover");
   GBSwizzle(cls, @selector(showRelativeToRect:ofView:preferredEdge:),
             @selector(gb_showRelativeToRect:ofView:preferredEdge:));
   GBSwizzle(cls, @selector(close), @selector(gb_close));

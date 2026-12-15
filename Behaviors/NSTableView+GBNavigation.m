@@ -234,10 +234,10 @@ static CGFloat GBFittingWidth(NSTableView *table, NSInteger column)
 
 + (void)load
 {
-  GBSwizzleMethod([NSTableView class], @selector(keyDown:), @selector(gb_tableKeyDown:));
-  GBSwizzleMethod([NSTableView class], @selector(mouseDown:), @selector(gb_tableMouseDown:));
-  GBSwizzleMethod([NSTableHeaderView class], @selector(mouseDown:), @selector(gb_headerMouseDown:));
-  GBSwizzleMethod([NSOutlineView class], @selector(keyDown:), @selector(gb_outlineKeyDown:));
+  GBSwizzleMethod(objc_getClass("NSTableView"), @selector(keyDown:), @selector(gb_tableKeyDown:));
+  GBSwizzleMethod(objc_getClass("NSTableView"), @selector(mouseDown:), @selector(gb_tableMouseDown:));
+  GBSwizzleMethod(objc_getClass("NSTableHeaderView"), @selector(mouseDown:), @selector(gb_headerMouseDown:));
+  GBSwizzleMethod(objc_getClass("NSOutlineView"), @selector(keyDown:), @selector(gb_outlineKeyDown:));
 }
 
 - (void)gb_tableKeyDown:(NSEvent *)event

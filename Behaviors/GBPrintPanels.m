@@ -1214,7 +1214,7 @@ static NSString *GBMeasurementFormat(double *factor)
 
 + (void)load
 {
-  Class c = [GSTheme class];
+  Class c = objc_getClass("GSTheme");
   Method m = class_getInstanceMethod(c, @selector(pageLayoutClass));
   Method g = class_getInstanceMethod(c, @selector(gb_pageLayoutClass));
   method_exchangeImplementations(m, g);

@@ -35,7 +35,7 @@ static void GBSetNeedsDisplayForItemAtIndex(id self, SEL _cmd, NSInteger index)
 + (void)load
 {
   Method method =
-      class_getInstanceMethod([NSMenuView class], @selector(setNeedsDisplayForItemAtIndex:));
+      class_getInstanceMethod(objc_getClass("NSMenuView"), @selector(setNeedsDisplayForItemAtIndex:));
 
   originalSetNeedsDisplayForItemAtIndex = (void (*)(id, SEL, NSInteger))method_setImplementation(
       method, (IMP)GBSetNeedsDisplayForItemAtIndex);

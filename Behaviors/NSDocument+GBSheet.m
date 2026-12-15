@@ -309,14 +309,14 @@ BOOL GBSheetDocumentWindowWillClose(NSWindow *window, id sender)
 
 + (void)load
 {
-  Class cls = [NSDocument class];
+  Class cls = objc_getClass("NSDocument");
 
   GBSheetSwizzle(cls, @selector(canCloseDocumentWithDelegate:shouldCloseSelector:contextInfo:),
                  @selector(gb_canCloseDocumentWithDelegate:shouldCloseSelector:contextInfo:));
   GBSheetSwizzle(cls, @selector(shouldCloseWindowController:),
                  @selector(gb_shouldCloseWindowController:));
   GBSheetSwizzle(cls, @selector(canCloseDocument), @selector(gb_canCloseDocument));
-  GBSheetSwizzle([NSDocumentController class],
+  GBSheetSwizzle(objc_getClass("NSDocumentController"),
                  @selector(closeAllDocumentsWithDelegate:didCloseAllSelector:contextInfo:),
                  @selector(gb_closeAllDocumentsWithDelegate:didCloseAllSelector:contextInfo:));
 }

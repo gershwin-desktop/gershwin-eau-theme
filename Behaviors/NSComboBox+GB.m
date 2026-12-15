@@ -34,7 +34,7 @@ static void GBSwizzle(Class cls, SEL original, SEL swizzled);
 
 + (void) load
 {
-  Class cls = [NSComboBox class];
+  Class cls = objc_getClass("NSComboBox");
 
   GBSwizzle(cls, @selector(initWithCoder:), @selector(gb_initWithCoder:));
   GBSwizzle(cls, @selector(addItemWithObjectValue:), @selector(gb_addItemWithObjectValue:));

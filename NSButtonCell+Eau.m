@@ -184,7 +184,7 @@ static const void *kEAUPulsingKey = &kEAUPulsingKey;
 {
   // Swizzle -drawInteriorWithFrame:inView: so we can ignore return images for
   // layout calculations (prevents title shifting when mouse is pressed).
-  Class cls = [NSButtonCell class];
+  Class cls = objc_getClass("NSButtonCell");
   Method orig = class_getInstanceMethod(cls, @selector(drawInteriorWithFrame:inView:));
   Method swiz = class_getInstanceMethod(cls, @selector(EAU_drawInteriorWithFrame:inView:));
   if (orig && swiz) method_exchangeImplementations(orig, swiz);

@@ -77,7 +77,7 @@ static void GBInstallFieldEditorDelegate(NSWindow *window)
 
 + (void) load
 {
-  Class cls = [NSWindow class];
+  Class cls = objc_getClass("NSWindow");
   Method orig = class_getInstanceMethod(cls, @selector(setDefaultButtonCell:));
   Method swiz = class_getInstanceMethod(cls, @selector(gb_setDefaultButtonCell:));
 

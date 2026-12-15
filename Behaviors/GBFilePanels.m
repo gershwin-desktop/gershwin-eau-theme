@@ -464,7 +464,7 @@
 
 + (void)load
 {
-  Class c = [GSTheme class];
+  Class c = objc_getClass("GSTheme");
   Method m = class_getInstanceMethod(c, @selector(openPanelClass));
   Method g = class_getInstanceMethod(c, @selector(gb_openPanelClass));
   method_exchangeImplementations(m, g);

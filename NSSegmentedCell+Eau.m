@@ -181,7 +181,7 @@ static NSInteger EauSegmentBeingDrawn = -1;
 
 + (void) load
 {
-  Class cls = [NSSegmentedCell class];
+  Class cls = objc_getClass("NSSegmentedCell");
   {
     Method drawSegment = class_getInstanceMethod(cls, @selector(drawSegment:inFrame:withView:));
     Method eauDrawSegment = class_getInstanceMethod(cls, @selector(EAU_drawSegment:inFrame:withView:));

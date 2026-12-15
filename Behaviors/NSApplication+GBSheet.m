@@ -26,7 +26,7 @@
 
 + (void)load
 {
-  Class cls = [NSApplication class];
+  Class cls = objc_getClass("NSApplication");
 
   GBSheetSwizzle(cls,
                  @selector(beginSheet:modalForWindow:modalDelegate:didEndSelector:contextInfo:),

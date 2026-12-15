@@ -43,7 +43,7 @@
 
 + (void) load
 {
-  Class cls = [NSPopUpButtonCell class];
+  Class cls = objc_getClass("NSPopUpButtonCell");
   Method orig = class_getInstanceMethod(cls, sel_registerName("_currentArrowImage"));
   Method swiz = class_getInstanceMethod(cls, @selector(EAU_currentArrowImage));
 

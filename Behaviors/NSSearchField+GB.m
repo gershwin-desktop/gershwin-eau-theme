@@ -18,7 +18,7 @@
 
 + (void) load
 {
-  Class cls = [NSSearchField class];
+  Class cls = objc_getClass("NSSearchField");
   Method orig = class_getInstanceMethod(cls, @selector(keyDown:));
   Method swiz = class_getInstanceMethod(cls, @selector(gb_keyDown:));
   if (orig == NULL || swiz == NULL)

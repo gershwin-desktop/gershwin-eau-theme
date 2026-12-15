@@ -231,7 +231,7 @@ static BOOL GBTypedWithCommand(NSEvent *event)
 
 + (void)load
 {
-  GBSwizzleMethod([NSWindow class], @selector(performKeyEquivalent:),
+  GBSwizzleMethod(objc_getClass("NSWindow"), @selector(performKeyEquivalent:),
                   @selector(gb_keysPerformKeyEquivalent:));
 }
 

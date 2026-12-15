@@ -122,7 +122,7 @@ static void GBSetUpGWDialogKeyboard(GWDialog *dialog)
 
   /* The services menu validating against a modal GWDialog crashed; GWDialog
    * has nothing to offer services anyway. */
-  Class windowClass = [NSWindow class];
+  Class windowClass = objc_getClass("NSWindow");
   Method origValid = class_getInstanceMethod(windowClass,
                                              @selector(validRequestorForSendType:returnType:));
   Method gbValid = class_getInstanceMethod(windowClass,

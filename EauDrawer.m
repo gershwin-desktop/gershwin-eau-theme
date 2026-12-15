@@ -422,9 +422,9 @@ static void EAUDrawerSwizzle(Class target, Class source, SEL original, SEL repla
   EAUDrawerSwizzle(cls, self, @selector(_resetWindowPosition), @selector(eau_resetWindowPosition));
   EAUDrawerSwizzle(cls, self, @selector(openOnEdge:), @selector(eau_openOnEdge:));
   EAUDrawerSwizzle(cls, self, @selector(closeOnEdge:), @selector(eau_closeOnEdge:));
-  EAUDrawerSwizzle([NSDrawer class], [EauDrawerSwizzles class],
+  EAUDrawerSwizzle(objc_getClass("NSDrawer"), objc_getClass("EauDrawerSwizzles"),
                    @selector(setContentSize:), @selector(eau_setContentSize:));
-  EAUDrawerSwizzle([NSDrawer class], [EauDrawerSwizzles class],
+  EAUDrawerSwizzle(objc_getClass("NSDrawer"), objc_getClass("EauDrawerSwizzles"),
                    @selector(setContentView:), @selector(eau_setContentView:));
 }
 

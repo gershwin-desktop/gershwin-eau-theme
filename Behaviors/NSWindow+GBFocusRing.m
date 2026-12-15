@@ -36,7 +36,7 @@ static void GBSetKeyboardFocusVisible(BOOL visible, NSWindow *window)
 
 + (void) load
 {
-  Class cls = [NSWindow class];
+  Class cls = objc_getClass("NSWindow");
 
   if (class_respondsToSelector(cls, @selector(selectNextKeyView:)))
     {

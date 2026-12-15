@@ -121,7 +121,7 @@ static void GBWindowWillOrderFront(NSWindow *window)
 
 + (void) load
 {
-  Class cls = [NSWindow class];
+  Class cls = objc_getClass("NSWindow");
   Method orig;
   Method swiz;
 

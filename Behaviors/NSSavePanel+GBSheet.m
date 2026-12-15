@@ -24,7 +24,7 @@
 
 + (void)load
 {
-  GBSheetSwizzle([NSSavePanel class], @selector(beginSheetModalForWindow:completionHandler:),
+  GBSheetSwizzle(objc_getClass("NSSavePanel"), @selector(beginSheetModalForWindow:completionHandler:),
                  @selector(gb_beginSheetModalForWindow:completionHandler:));
 }
 
