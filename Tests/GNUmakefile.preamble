@@ -30,6 +30,13 @@ t_ProgressStripes_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 # Runs against the theme bundle given with -GSTheme.
 t_SliderDisabled_TOOL_LIBS += -lgnustep-gui -lgnustep-base -lobjc
 
+# Which of an application's progress bars its Dock icon shows; the set is
+# ARC, like the theme, since it holds the bars weakly. The test is not:
+# Testing.h does not build with ARC.
+t_DockProgressSet_OBJC_FILES += ../EauDockProgressSet.m
+t_DockProgressSet_TOOL_LIBS += -lgnustep-base -lobjc
+../EauDockProgressSet.m_FILE_FLAGS += -fobjc-arc -fblocks
+
 # Like the theme, the Dock progress hide timer is built with ARC.
 t_RestartableTimer_OBJC_FILES += ../EauRestartableTimer.m
 t_RestartableTimer_TOOL_LIBS += -lgnustep-base -lobjc

@@ -1,5 +1,6 @@
 #include "Eau.h"
 #import "EauRestartableTimer.h"
+#import "EauDockProgressSet.h"
 
 /* oneway: Eau runs inside the WindowManager too, and a WindowManager waiting
  * for a reply from a busy Dock stops drawing the screen. */
@@ -13,18 +14,21 @@
 @end
 
 @interface Eau(EauDockProgress)
-- (void)reportDockProgress:(double)value;
+- (void)reportDockProgress:(double)value ofBar:(NSProgressIndicator *)bar;
 - (void)resetDockHideTimer;
 - (void)hideDockProgress:(id)sender;
 @end
 
-// Mirror an app's progress bar into its Dock icon via the DockIcon DO service
+// Mirror an app's progress bars into its Dock icon via the DockIcon DO service
 // (Workspace's Dock, see DockService.m).  Eau runs inside every app, so the
-// service resolves the caller and updates that app's own Dock icon.  Value is
-// throttled to changes; a timer hides the Dock bar a while after the last
-// draw, so a finished or removed indicator does not stay stuck on the icon.
+// service resolves the caller and updates that app's own Dock icon.  All bars
+// of the app share that icon, which shows the one that has progressed least
+// (EauDockProgressSet).  Value is throttled to changes; a timer hides the Dock
+// bar a while after the last draw, so a finished or removed indicator does
+// not stay stuck on the icon.
 #define EAU_DOCK_HIDE_DELAY 2.0
 static id<EauDockService> dockProgressProxy = nil;
+static EauDockProgressSet *dockBars = nil;
 static double lastDockValue = -2.0;   /* sentinel: nothing reported yet */
 static EauRestartableTimer *dockHideTimer = nil;
 static NSTimeInterval lastDockConnectAttempt = 0.0;
@@ -170,11 +174,11 @@ static NSImage *spinningImages[MaxCount];
   if ([progress style] == NSProgressIndicatorSpinningStyle
       || [progress isIndeterminate])
     {
-      [self reportDockProgress: -1.0];
+      [self reportDockProgress: EAU_DOCK_PROGRESS_INDETERMINATE ofBar: progress];
     }
   else
     {
-      [self reportDockProgress: val];
+      [self reportDockProgress: val ofBar: progress];
     }
   // Draw the Bezel
   if ([progress isBezeled])
@@ -366,10 +370,30 @@ static const CGFloat EAU_SPINNER_DARK   = 0.80; /* 80% gray, darkest */
 
 @implementation Eau(EauDockProgress)
 
-- (void)reportDockProgress:(double)value
+- (void)reportDockProgress:(double)value ofBar:(NSProgressIndicator *)bar
 {
+  NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
   id<EauDockService> proxy = EauDockProgressProxy();
   if (proxy == nil)
+    {
+      return;
+    }
+  if (dockBars == nil)
+    {
+      /* A bar that has not drawn for as long as the Dock bar is kept
+       * stops counting, as the Dock bar itself would go. */
+      dockBars = [[EauDockProgressSet alloc] initWithLifetime: EAU_DOCK_HIDE_DELAY];
+    }
+  [dockBars noteBar: bar value: value at: now];
+  /* Only bars the user sees count: one drawn into an image, or left in a
+   * hidden view or an ordered out window, is not on the screen. */
+  value = [dockBars shownValueAt: now isShown: ^BOOL (id shownBar) {
+    NSWindow *window = [shownBar window];
+
+    return window != nil && [window isVisible]
+      && ![shownBar isHiddenOrHasHiddenAncestor];
+  }];
+  if (value == EAU_DOCK_PROGRESS_NONE)
     {
       return;
     }
