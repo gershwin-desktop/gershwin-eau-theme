@@ -21,9 +21,9 @@ t_GBMenuOverflowScale_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 
 # Like the bundle, the relaunch manager is built with ARC; it runs inside the
 # test's own autorelease pool, as it does when the menu client starts up.
-t_GBMenuPIDScanMemory_OBJC_FILES += ../GBMenuRelaunchManager.m
+t_GBMenuPIDScanMemory_OBJC_FILES += ../GBMenuProcess.m
 t_GBMenuPIDScanMemory_TOOL_LIBS += -lgnustep-base
-../GBMenuRelaunchManager.m_FILE_FLAGS += -fobjc-arc
+../GBMenuProcess.m_FILE_FLAGS += -fobjc-arc
 
 # Like the bundle, the index path resolver is built with ARC.
 t_GBMenuIndexPath_OBJC_FILES += ../GBMenuIndexPath.m
@@ -36,7 +36,7 @@ ADDITIONAL_OBJCFLAGS += -Wno-deprecated
 
 # The whole menu client, built with ARC like the bundle; the test never sends
 # it -init, so it does not register with a running Menu.app.
-t_GBMenuFirstResponder_OBJC_FILES += ../GBMenuClient.m ../GBMenuServerLink.m ../GBMenuRelaunchManager.m ../GBMenuIndexPath.m
+t_GBMenuFirstResponder_OBJC_FILES += ../GBMenuClient.m ../GBMenuServerLink.m ../GBMenuProcess.m ../GBMenuIndexPath.m
 t_GBMenuFirstResponder_TOOL_LIBS += -lgnustep-gui -lgnustep-base -ldispatch
 ../GBMenuClient.m_FILE_FLAGS += -fobjc-arc
 ../GBMenuServerLink.m_FILE_FLAGS += -fobjc-arc
@@ -98,7 +98,7 @@ t_GBMenuBuildLayout_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 
 # Taking down the app's own bar once Menu.app answers; the whole menu client
 # is linked as for t_GBMenuFirstResponder, but never sent -init.
-t_GBMenuInAppBar_OBJC_FILES += ../GBMenuClient.m ../GBMenuServerLink.m ../GBMenuRelaunchManager.m ../GBMenuIndexPath.m
+t_GBMenuInAppBar_OBJC_FILES += ../GBMenuClient.m ../GBMenuServerLink.m ../GBMenuProcess.m ../GBMenuIndexPath.m
 t_GBMenuInAppBar_TOOL_LIBS += -lgnustep-gui -lgnustep-base -ldispatch
 
 # The defaults are checked directly and through the panels of the built
@@ -107,9 +107,9 @@ t_GBSavePanelDefaults_OBJC_FILES += ../GBFileDialogDefaults.m
 t_GBSavePanelDefaults_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 ../GBFileDialogDefaults.m_FILE_FLAGS += -fobjc-arc
 
-# Whether a process named Menu of this user runs, with the relaunch manager
+# Whether a process named Menu of this user runs, with GBMenuProcess
 # built with ARC like the bundle.
-t_GBMenuProcess_OBJC_FILES += ../GBMenuRelaunchManager.m
+t_GBMenuProcess_OBJC_FILES += ../GBMenuProcess.m
 t_GBMenuProcess_TOOL_LIBS += -lgnustep-base
 
 # Command-Shift-G in the panels of the built GershwinBehaviors bundle, which

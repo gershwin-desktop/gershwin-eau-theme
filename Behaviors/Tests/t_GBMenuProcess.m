@@ -13,7 +13,7 @@
 #import <sys/wait.h>
 #import <unistd.h>
 #import "Testing.h"
-#import "GBMenuRelaunchManager.h"
+#import "GBMenuProcess.h"
 
 static NSString *SleepPath(void)
 {
@@ -31,9 +31,8 @@ static NSString *SleepPath(void)
 int main(void)
 {
   NSAutoreleasePool *arp = [NSAutoreleasePool new];
-  GBMenuRelaunchManager *manager = [GBMenuRelaunchManager sharedManager];
   /* A desktop that runs the tests may have its own Menu running. */
-  BOOL menuWasRunning = [manager menuProcessIsRunning];
+  BOOL menuWasRunning = [GBMenuProcess isRunning];
 
   NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:
     [NSString stringWithFormat: @"t_GBMenuProcess.%d", (int)getpid()]];
@@ -55,7 +54,7 @@ int main(void)
   for (int i = 0; i < 100 && !seen; i++)
     {
       usleep(20000);
-      seen = [manager menuProcessIsRunning];
+      seen = [GBMenuProcess isRunning];
     }
   PASS(seen, "a running Menu is found before it answers");
 
@@ -63,7 +62,7 @@ int main(void)
   waitpid(child, NULL, 0);
   if (!menuWasRunning)
     {
-      PASS(![manager menuProcessIsRunning], "no Menu is found once it has ended");
+      PASS(![GBMenuProcess isRunning], "no Menu is found once it has ended");
     }
 
   [fm removeItemAtPath: dir error: NULL];

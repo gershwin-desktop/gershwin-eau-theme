@@ -22,7 +22,7 @@ saying what should change there.
 
 | Area | Files |
 |---|---|
-| Menu.app global menu bar (DO client `MenuClient.<pid>`, relaunch, window filter) | `GBMenuClient`, `GBMenuRelaunchManager`, `GBMenuWindowFilter`, `GSTheme+GBMenu.m` |
+| Menu.app global menu bar (DO client `MenuClient.<pid>`, Menu process check, window filter) | `GBMenuClient`, `GBMenuProcess`, `GBMenuWindowFilter`, `GSTheme+GBMenu.m` |
 | Menu tracking: keyboard navigation, scroll wheel and edge scrolling of tall menus, screen clamping, submenu placement | `NSMenu+GB.m`, `NSMenuView+GB.m`, `GBMenuScrollManager`, `GBMenuTracking.h` |
 | Submenu safe triangle | `GBMenuSafeTriangle*` |
 | Popup menu X11 window type | `GSDisplayServer+GB.m` |

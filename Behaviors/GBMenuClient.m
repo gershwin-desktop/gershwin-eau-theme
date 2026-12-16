@@ -9,7 +9,7 @@
 #import <GNUstepGUI/GSTheme.h>
 #import <Foundation/NSConnection.h>
 #import <Foundation/NSPortNameServer.h>
-#import "GBMenuRelaunchManager.h"
+#import "GBMenuProcess.h"
 #import "GBMenuIndexPath.h"
 
 /* The original -[GSTheme setMenu:forWindow:], reachable under this name once
@@ -139,9 +139,6 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
 
       menuByWindowId = [[NSMutableDictionary alloc] init];
 
-      // Snapshot the current Menu process launch details so restarts can match.
-      [[GBMenuRelaunchManager sharedManager] captureMenuProcessSnapshotIfAvailable];
-
       // Register as a GNUstep menu client so Menu.app can call back for actions
       [self _ensureMenuClientRegistered: NO];
 
@@ -165,7 +162,7 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
          a second one under Menu's.  The link reports the server once it
          answers, and the menus are pushed then. */
       if (!menuServerAvailable
-          && [[GBMenuRelaunchManager sharedManager] menuProcessIsRunning])
+          && [GBMenuProcess isRunning])
         {
           menuServerAvailable = YES;
         }

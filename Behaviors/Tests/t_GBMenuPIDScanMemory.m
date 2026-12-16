@@ -7,8 +7,8 @@
 /* t_GBMenuPIDScanMemory.m - looking for the running Menu process must not
  * leave memory behind in the caller's autorelease pool.
  *
- * Every application does this scan when GBMenuClient starts up, which
- * happens before the application's run loop has drained a pool even once;
+ * An application does this scan when GBMenuClient starts up and Menu has
+ * not answered yet, which happens before the application's run loop has drained a pool even once;
  * whatever the scan autoreleases stays for the life of the process.  It used
  * to copy the whole Unicode digit bitmap (139 KB) once per /proc entry,
  * which kept about 40 MB in the window manager and in Workspace.
@@ -19,7 +19,7 @@
 #import <Foundation/Foundation.h>
 #import <sys/resource.h>
 #import "Testing.h"
-#import "GBMenuRelaunchManager.h"
+#import "GBMenuProcess.h"
 
 static long PeakResidentKilobytes(void)
 {
@@ -32,15 +32,14 @@ static long PeakResidentKilobytes(void)
 int main(void)
 {
   NSAutoreleasePool *arp = [NSAutoreleasePool new];
-  GBMenuRelaunchManager *manager = [GBMenuRelaunchManager sharedManager];
   long before, grown;
 
   /* The first scan also loads what every later one shares (the character
      set data, the file manager); only the cost of a scan itself is asked
      about.  Deliberately inside the one outer pool, as at menu client start-up. */
-  [manager captureMenuProcessSnapshotIfAvailable];
+  [GBMenuProcess isRunning];
   before = PeakResidentKilobytes();
-  [manager captureMenuProcessSnapshotIfAvailable];
+  [GBMenuProcess isRunning];
   grown = PeakResidentKilobytes() - before;
 
   PASS(grown < 1024,
