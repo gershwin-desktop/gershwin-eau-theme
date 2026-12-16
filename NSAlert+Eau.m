@@ -23,11 +23,6 @@ static NSScrollView *makeScrollViewWithRect(NSRect rect);
 static void rowButtonWidths(NSButton *__strong const buttons[3], CGFloat equalWidth,
                             CGFloat widths[3]);
 
-// Declare -beep on NSApplication so callers in this file don't warn at compile time
-@interface NSApplication (EauBeep)
-- (void)beep;
-@end
-
 /* Answered by GershwinBehaviors.bundle (GBAutoSheet.m) when present: a
  * synchronous alert about a window becomes a sheet on it, and must then not
  * first be shown centered.  Looked up at run time; Eau does not link it. */
@@ -794,16 +789,9 @@ static void eauSnapScrollTextToDevicePixels(NSScrollView *scroll,
         NSLog(@"Eau: EauAlertPanel runModal — title=\"%@\" message=\"%@\"", ttl, msg);
     }
     
-    // Beep when alert is displayed (diagnostics)
-    NSApplication *app = [NSApplication sharedApplication];
-    // NSLog(@"Eau: EauAlertPanel about to beep - NSApp class: %@ respondsToSelector: %d",
-    //       NSStringFromClass([app class]), (int)[app respondsToSelector:@selector(beep)]);
-    if ([app respondsToSelector:@selector(beep)]) {
-        [app performSelector:@selector(beep)];
-    } else {
-        // NSLog(@"Eau: NSApp does not respond to -beep");
-    }
-    
+    /* No beep here: GershwinBehaviors sounds every alert once, when its
+     * modal session starts or its sheet is shown. */
+
     @try {
         // Bail out if no text was set (initialized but unused panel).
         // GershwinBehaviors suppresses empty NSAlerts, but the legacy

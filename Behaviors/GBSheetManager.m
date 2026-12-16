@@ -17,6 +17,7 @@
 #import <GNUstepGUI/GSTheme.h>
 #import <GNUstepGUI/GSWindowDecorationView.h>
 
+#import "GBAlertSound.h"
 #import "GBSheet.h"
 #import "GBTheme.h"
 #import "GBThemeHooks+Sheet.h"
@@ -285,6 +286,7 @@ static void GBSheetShow(GBSheetSession *s)
   s->active = YES;
   [[NSNotificationCenter defaultCenter] postNotificationName:NSWindowWillBeginSheetNotification
                                                       object:parent];
+  GBPlayAlertSoundForPanel(sheet);
 
   GBSheetPrepareClass(object_getClass(sheet));
   s->savedStyleMask = [sheet styleMask];

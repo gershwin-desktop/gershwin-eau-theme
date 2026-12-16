@@ -89,13 +89,6 @@ static char GBAlertRetiredPanelKey;
     [self gb_cleanupPanel];
     [self _setupPanel];
 
-    /* Audible cue that an alert needs attention; -beep is provided by the
-     * theme's sound support when present. */
-    NSApplication *app = [NSApplication sharedApplication];
-    if ([app respondsToSelector:@selector(beep)]) {
-      [app performSelector:@selector(beep)];
-    }
-
     NSWindow *window = nil;
     @try {
       window = [self valueForKey:@"_window"];

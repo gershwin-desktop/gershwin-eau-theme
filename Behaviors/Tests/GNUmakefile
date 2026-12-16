@@ -5,7 +5,8 @@ TEST_TOOL_NAME = t_GBMenuSafeTriangle t_GBMenuWindowFilter t_GBFontSubstitution 
 	t_GBPopoverGeometry t_GBFileListing t_GBTableColumnFill t_GBFilePanelClose t_GBTableSortScroll \
 	t_GBTableNavigation t_GBTextKeys t_GBWindowKeys t_GBScrollerOptionClick \
 	t_GBWindowCascade t_GBMenuBuildLayout t_GBMenuInAppBar t_GBSavePanelDefaults \
-	t_GBMenuProcess t_GBGoToFolder t_GBClickOrdering t_GBPrintPanels t_GBSheetReuse
+	t_GBMenuProcess t_GBGoToFolder t_GBClickOrdering t_GBPrintPanels t_GBSheetReuse \
+	t_GBAlertSoundOnce
 
 ADDITIONAL_CPPFLAGS += -I$(GNUSTEP_MAKEFILES)/TestFramework
 
@@ -35,6 +36,7 @@ t_GBMenuProcess_OBJC_FILES = t_GBMenuProcess.m
 t_GBClickOrdering_OBJC_FILES = t_GBClickOrdering.m
 t_GBPrintPanels_OBJC_FILES = t_GBPrintPanels.m
 t_GBSheetReuse_OBJC_FILES = t_GBSheetReuse.m
+t_GBAlertSoundOnce_OBJC_FILES = t_GBAlertSoundOnce.m
 
 -include GNUmakefile.preamble
 include $(GNUSTEP_MAKEFILES)/test-tool.make

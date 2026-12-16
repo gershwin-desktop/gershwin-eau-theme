@@ -93,6 +93,9 @@ void GBAutoSheetWindowMadeKey(NSWindow *window);
 /* NSAlert's panel, whatever class the theme built it from. */
 void GBAutoSheetMarkAlertPanel(NSWindow *panel);
 
+/* YES for an alert panel: libs-gui's, NSAlert's, or the theme's own. */
+BOOL GBIsAlertPanel(NSWindow *window);
+
 /* X11 window-manager hints (GBSheetX11.m); no-ops on other backends. */
 void GBSheetX11Attach(NSWindow *sheet, NSWindow *parent);
 void GBSheetX11Detach(NSWindow *sheet);

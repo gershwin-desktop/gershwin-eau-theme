@@ -36,6 +36,7 @@
 
 #import <AppKit/AppKit.h>
 
+#import "GBAlertSound.h"
 #import "GBSheet.h"
 #import "GBTheme.h"
 #import "GBThemeHooks+Alert.h"
@@ -122,18 +123,26 @@ static BOOL GBIsKindOfNamedClass(NSWindow *window, NSString *name)
   return cls != Nil && [window isKindOfClass:cls];
 }
 
-static BOOL GBAutoSheetDialogQualifies(NSWindow *dialog)
+BOOL GBIsAlertPanel(NSWindow *window)
 {
   id theme;
 
-  if (GBIsKindOfNamedClass(dialog, @"GSAlertPanel") ||
-      objc_getAssociatedObject(dialog, kGBAlertPanelKey) != nil) {
+  if (window == nil) {
+    return NO;
+  }
+  if (GBIsKindOfNamedClass(window, @"GSAlertPanel") ||
+      objc_getAssociatedObject(window, kGBAlertPanelKey) != nil) {
     return YES;
   }
   /* A theme may build alert panels of its own class (Eau morphs
    * GSAlertPanel instances into an NSPanel subclass). */
   theme = GBThemeIfResponds(@selector(gbIsAlertPanel:));
-  if (theme != nil && [theme gbIsAlertPanel:dialog]) {
+  return theme != nil && [theme gbIsAlertPanel:window];
+}
+
+static BOOL GBAutoSheetDialogQualifies(NSWindow *dialog)
+{
+  if (GBIsAlertPanel(dialog)) {
     return YES;
   }
   if ([dialog isKindOfClass:[NSOpenPanel class]]) {
@@ -234,6 +243,10 @@ NSWindow *GBAutoSheetParentFor(NSWindow *dialog)
       GBSheetEnd(window, NSRunAbortedResponse);
       parent = nil;
     }
+  }
+  /* An attached alert sounded when its sheet was shown. */
+  if (parent == nil) {
+    GBPlayAlertSoundForPanel(window);
   }
   /* Attached first, the dialog is already visible here, so libs-gui does
    * not center it. */
