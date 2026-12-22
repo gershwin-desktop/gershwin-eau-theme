@@ -11,6 +11,12 @@
 // number of pixels, usually in the range [4.0, 16.0].
 #define EAU_MENU_ITEM_PADDING 10.0
 
+// Room between a key equivalent and each end of its column. On the right
+// it keeps the key letters as far in from the menu's edge as the titles
+// start on the left (the column itself ends where submenu arrows end); on
+// the left it keeps the modifiers apart from the title.
+#define EAU_MENU_KEY_EQUIVALENT_MARGIN 4.0
+
 // Loads GershwinBehaviors.bundle when GSAppKitUserBundles did not.
 extern void EauEnsureBehaviorsLoaded(void);
 

@@ -64,6 +64,47 @@ static CGFloat EauMenuBarTitleInset(NSMenuView *view)
   return 1.0 + [view horizontalEdgePadding] + EAU_MENU_ITEM_PADDING / 2.0;
 }
 
+@interface NSMenuItemCell (EauKeyEquivalentParts)
+- (NSString*) EAUmodifierSymbolsForKeyEquivalent: (NSString*)keyEquivalent
+                                   withModifiers: (NSUInteger)modifierMask;
++ (NSString*) EAUsymbolForKeyEquivalent: (NSString*)keyEquivalent;
+@end
+
+/* The modifier symbols and the key of an item's key equivalent, drawn
+   apart so the key gets a column of its own; both empty for none. */
+static void EauSplitKeyEquivalent(NSMenuItemCell *cell, NSMenuItem *item,
+                                  NSString **modifiers, NSString **key)
+{
+  NSString *keyEquivalent = [item keyEquivalent];
+
+  *modifiers = @"";
+  *key = @"";
+  if ([keyEquivalent length] == 0)
+    {
+      return;
+    }
+  /* The old "#key" format carries Command in the string itself. */
+  if ([keyEquivalent hasPrefix: @"#"] && [keyEquivalent length] > 1)
+    {
+      *modifiers = @"⌘";
+      *key = [[keyEquivalent substringFromIndex: 1] uppercaseString];
+      return;
+    }
+  *modifiers = [cell EAUmodifierSymbolsForKeyEquivalent: keyEquivalent
+                                          withModifiers: [item keyEquivalentModifierMask]];
+  *key = [NSMenuItemCell EAUsymbolForKeyEquivalent: keyEquivalent];
+}
+
+/* The key column is as wide as the widest capital, so the narrow letters
+   do not pull the modifiers to the right; a wider key (F12, Ins) widens
+   it for its own item only. */
+static CGFloat EauKeyColumnWidth(NSString *key, NSDictionary *attributes)
+{
+  CGFloat widest = MAX([@"M" sizeWithAttributes: attributes].width,
+                       [@"W" sizeWithAttributes: attributes].width);
+  return ceil(MAX(widest, [key sizeWithAttributes: attributes].width));
+}
+
 BOOL EauCellIsInPopUpList(NSMenuItemCell *cell)
 {
   NSMenu *menu;
@@ -512,12 +553,14 @@ NSImage *EauDisabledIconCopy(NSImage *image)
 
   if (EauThemeIsActive() && menuItem != nil && ![menuItem hasSubmenu])
     {
-      NSString *display = [self EAUconvertKeyEquivalentToMacStyle: [menuItem keyEquivalent]
-                                                    withModifiers: [menuItem keyEquivalentModifierMask]];
-      if ([display length] > 0)
+      NSString *modifiers = nil;
+      NSString *key = nil;
+      EauSplitKeyEquivalent(self, menuItem, &modifiers, &key);
+      if ([key length] > 0)
         {
           NSDictionary *attributes = @{ NSFontAttributeName: [NSFont menuFontOfSize: 0] };
-          CGFloat drawnWidth = [display sizeWithAttributes: attributes].width + 8.0;
+          CGFloat drawnWidth = [modifiers sizeWithAttributes: attributes].width
+            + EauKeyColumnWidth(key, attributes) + 2.0 * EAU_MENU_KEY_EQUIVALENT_MARGIN;
           width = MAX(width, drawnWidth);
         }
     }
@@ -830,29 +873,41 @@ static void initMenuItemCellSwizzling(void) {
   
   // For non-submenu items, handle key equivalents
   if (menuItem != nil) {
-    NSString *display = [self EAUconvertKeyEquivalentToMacStyle: [menuItem keyEquivalent]
-                                                 withModifiers: [menuItem keyEquivalentModifierMask]];
+    NSString *modifiers = nil;
+    NSString *key = nil;
+    EauSplitKeyEquivalent(self, menuItem, &modifiers, &key);
 
     /* This method replaces NSMenuItemCell's own drawKeyEquivalentWithFrame:,
        so whatever is not drawn here is not drawn at all - including the
        function keys and modifier-less equivalents GNUstep itself refuses to
        render. */
-    if ([display length] > 0) {
+    if ([key length] > 0) {
       NSDictionary *attributes = @{
         NSFontAttributeName: [NSFont menuFontOfSize: 0],
         NSForegroundColorAttributeName: [self textColor]
       };
 
-      NSSize textSize = [display sizeWithAttributes: attributes];
-      NSRect textRect = keyEquivRect;
-      textRect.origin.x = NSMaxX(keyEquivRect) - textSize.width - 4; // 4 pixel margin from right
-      textRect.origin.y = keyEquivRect.origin.y + (keyEquivRect.size.height - textSize.height) / 2;
-      textRect.size = textSize;
+      /* The key stands left-aligned in a column as wide as the widest
+         letter and the modifiers right-aligned against that column, as
+         menus have always shown them: the Command symbols of all items
+         line up whatever the letter after them, and the letters start in
+         one line. */
+      CGFloat columnRight = NSMaxX(keyEquivRect) - EAU_MENU_KEY_EQUIVALENT_MARGIN;
+      CGFloat keyLeft = floor(columnRight - EauKeyColumnWidth(key, attributes));
+      NSSize keySize = [key sizeWithAttributes: attributes];
+      CGFloat y = keyEquivRect.origin.y + (keyEquivRect.size.height - keySize.height) / 2;
 
-      [display drawInRect: textRect withAttributes: attributes];
+      [key drawInRect: NSMakeRect(keyLeft, y, keySize.width, keySize.height)
+       withAttributes: attributes];
+      if ([modifiers length] > 0) {
+        NSSize modifiersSize = [modifiers sizeWithAttributes: attributes];
+        [modifiers drawInRect: NSMakeRect(keyLeft - modifiersSize.width, y,
+                                          modifiersSize.width, modifiersSize.height)
+               withAttributes: attributes];
+      }
 
-      NSDebugLog(@"NSMenuItemCell+Eau: Drew key equivalent '%@' at rect: {{%.1f, %.1f}, {%.1f, %.1f}}",
-             display, textRect.origin.x, textRect.origin.y, textRect.size.width, textRect.size.height);
+      NSDebugLog(@"NSMenuItemCell+Eau: Drew key equivalent '%@%@' with the key at x %.1f",
+             modifiers, key, keyLeft);
     }
   }
 }
@@ -911,6 +966,19 @@ static void initMenuItemCellSwizzling(void) {
       return [NSString stringWithFormat: @"⌘%@", [key uppercaseString]];
     }
 
+  NSMutableString *result = [NSMutableString string];
+  [result appendString: [self EAUmodifierSymbolsForKeyEquivalent: keyEquivalent
+                                                   withModifiers: modifierMask]];
+  [result appendString: [NSMenuItemCell EAUsymbolForKeyEquivalent: keyEquivalent]];
+
+  NSDebugLog(@"NSMenuItemCell+Eau: Key equivalent '%@' with modifiers %lu shows as '%@'",
+         keyEquivalent, (unsigned long)modifierMask, result);
+  return result;
+}
+
+- (NSString*) EAUmodifierSymbolsForKeyEquivalent: (NSString*)keyEquivalent
+                                   withModifiers: (NSUInteger)modifierMask
+{
   /* Modifier symbols in the order menus have always shown them: Control,
      Option, Shift, Command, so the Command symbol stands right before the
      key in every item. */
@@ -929,11 +997,6 @@ static void initMenuItemCellSwizzling(void) {
     }
   if (shift)                             { [result appendString: @"⇧"]; }
   if (modifierMask & NSCommandKeyMask)   { [result appendString: @"⌘"]; }
-
-  [result appendString: [NSMenuItemCell EAUsymbolForKeyEquivalent: keyEquivalent]];
-
-  NSDebugLog(@"NSMenuItemCell+Eau: Key equivalent '%@' with modifiers %lu shows as '%@'",
-         keyEquivalent, (unsigned long)modifierMask, result);
   return result;
 }
 
