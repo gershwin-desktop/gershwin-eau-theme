@@ -115,6 +115,7 @@ t_GBMenuProcess_TOOL_LIBS += -lgnustep-base
 # Command-Shift-G in the panels of the built GershwinBehaviors bundle, which
 # the test loads at run time; only AppKit is linked.
 t_GBGoToFolder_TOOL_LIBS += -lgnustep-gui -lgnustep-base
+t_GBOpenFolder_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 
 # The click ordering, built with ARC like the bundle; the test replaces its
 # display server queries.

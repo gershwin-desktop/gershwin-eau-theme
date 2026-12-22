@@ -59,6 +59,12 @@
 - (void)nameWasSet;
 - (void)nameTextDidChange:(NSString *)text;
 - (BOOL)acceptTypedName;
+/* The folder selected in the list of files, which Open chooses (when
+ * folders may be chosen) or goes into; nil while the list is not shown or
+ * no folder is selected in it. */
+- (NSString *)selectedFolder;
+/* Shows the folder, as a double click on it does. */
+- (void)enterFolder:(NSString *)path;
 /* Re-reads the mounted volumes shown under Devices. */
 - (void)reloadSidebar;
 @end

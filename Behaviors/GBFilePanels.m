@@ -379,6 +379,28 @@
   return self;
 }
 
+/* The stock panel knows only what its browser has selected, and a folder
+ * selected in the list is not selected there: Open would answer the folder
+ * shown.  The browser is taken into the folder first, which is how the
+ * stock panel has a folder chosen; a panel that only chooses files stays
+ * there, as a double click would have taken it. */
+- (void)ok:(id)sender
+{
+  NSString *folder = [_chrome selectedFolder];
+  if (folder != nil)
+    {
+      [_chrome enterFolder: folder];
+      if (![self canChooseDirectories])
+        {
+          return;
+        }
+      /* With no name the stock panel answers the folder its browser shows,
+       * not a file picked there before. */
+      [[_form cellAtIndex: 0] setStringValue: @""];
+    }
+  [super ok: sender];
+}
+
 - (void)_selectTextInColumn:(int)column
 {
   [super _selectTextInColumn: column];

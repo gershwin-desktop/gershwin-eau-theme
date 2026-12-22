@@ -243,6 +243,9 @@ static NSString *GBReadableSize(unsigned long long bytes)
   NSView *_topView;
   NSView *_bottomView;
   NSView *_browser;
+  /* Open is pressed on a folder too: the stock panel only enables it for
+   * what its browser has selected, which a folder in the list is not. */
+  __weak NSButton *_okButton;
 
   NSSegmentedControl *_history;
   NSSegmentedControl *_viewMode;
@@ -313,6 +316,7 @@ static NSString *GBReadableSize(unsigned long long bytes)
       _topView = topView;
       _bottomView = bottomView;
       _browser = browser;
+      _okButton = okButton;
       _icons = [NSMutableDictionary dictionary];
       _expandedWidth = kExpandedWidth;
       _back = [NSMutableArray array];
@@ -1920,7 +1924,13 @@ static BOOL GBTextIsPath(NSString *text)
       return;
     }
   GBFileEntry *e = [_entries objectAtIndex: row];
-  if (e.isEnabled && !e.isNavigable)
+  if (e.isNavigable)
+    {
+      /* The table selects the row itself; Open then chooses the folder or
+       * goes into it (-selectedFolder). */
+      [_okButton setEnabled: YES];
+    }
+  else if (e.isEnabled)
     {
       [_host gbSelectFileAtPath: e.path];
     }
@@ -1936,15 +1946,41 @@ static BOOL GBTextIsPath(NSString *text)
   GBFileEntry *e = [_entries objectAtIndex: row];
   if (e.isNavigable)
     {
-      [_search setStringValue: @""];
-      [_listing setFilter: nil];
-      [_host gbNavigateToDirectory: e.path];
+      [self enterFolder: e.path];
     }
   else if (e.isEnabled)
     {
       [_host gbSelectFileAtPath: e.path];
       [_host gbAccept];
     }
+}
+
+- (NSString *)selectedFolder
+{
+  if (!_expanded || [_listFrame isHidden] || [_list numberOfSelectedRows] != 1)
+    {
+      return nil;
+    }
+  NSInteger row = [_list selectedRow];
+  if (row < 0 || (NSUInteger)row >= [_entries count])
+    {
+      return nil;
+    }
+  GBFileEntry *e = [_entries objectAtIndex: row];
+  /* A selection kept over a reload may stand for a row of another folder. */
+  if (!e.isNavigable || ![[e.path stringByDeletingLastPathComponent] isEqual: _directory])
+    {
+      return nil;
+    }
+  return e.path;
+}
+
+- (void)enterFolder:(NSString *)path
+{
+  /* A search belongs to the folder it was typed in. */
+  [_search setStringValue: @""];
+  [_listing setFilter: nil];
+  [_host gbNavigateToDirectory: path];
 }
 
 #pragma mark - Table data

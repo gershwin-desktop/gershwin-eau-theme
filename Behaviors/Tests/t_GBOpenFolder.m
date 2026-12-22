@@ -1,0 +1,259 @@
+/*
+ * Copyright (c) 2026 Simon Peter
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+/* ObjectTesting coverage for choosing a folder in the list of the open
+ * panel.  A panel that may choose folders answers the folder clicked when
+ * Open is pressed, not the folder it shows; a panel that only chooses
+ * files goes into the folder clicked on Open instead, and a file clicked
+ * is still the answer.  The clicks are mouse events sent to the list as a
+ * user's arrive.  The panels come from the GershwinBehaviors bundle built
+ * next to this directory.  Needs an X display; run from this directory
+ * with -GSTheme GNUstep and no user bundles:
+ *   DISPLAY=:97 ./obj/t_GBOpenFolder -GSTheme GNUstep \
+ *     -GSAppKitUserBundles '()' */
+
+#import <AppKit/AppKit.h>
+#import "Testing.h"
+
+static NSString *root;
+
+static void spin(NSTimeInterval seconds)
+{
+  NSDate *limit = [NSDate dateWithTimeIntervalSinceNow: seconds];
+  while ([limit timeIntervalSinceNow] > 0)
+    {
+      NSEvent *e = [NSApp nextEventMatchingMask: NSAnyEventMask
+                                      untilDate: [NSDate dateWithTimeIntervalSinceNow: 0.02]
+                                         inMode: ([NSApp modalWindow] != nil
+                                                  ? NSModalPanelRunLoopMode : NSDefaultRunLoopMode)
+                                        dequeue: YES];
+      if (e != nil)
+        {
+          [NSApp sendEvent: e];
+        }
+    }
+}
+
+static BOOL samePath(NSString *a, NSString *b)
+{
+  return [[a stringByResolvingSymlinksInPath] isEqual: [b stringByResolvingSymlinksInPath]];
+}
+
+/* The list of files: the table whose click action picks a file. */
+static NSTableView *findList(NSView *view)
+{
+  NSView *sub;
+  if ([view isKindOfClass: [NSTableView class]]
+      && [(NSTableView *)view action] == NSSelectorFromString(@"listClicked:"))
+    {
+      return (NSTableView *)view;
+    }
+  for (sub in [view subviews])
+    {
+      NSTableView *found = findList(sub);
+      if (found != nil)
+        {
+          return found;
+        }
+    }
+  return nil;
+}
+
+static NSSegmentedControl *findViewMode(NSView *view)
+{
+  NSView *sub;
+  /* Back and Forward have two segments too; the action tells them apart. */
+  if ([view isKindOfClass: [NSSegmentedControl class]]
+      && [(NSSegmentedControl *)view action] == NSSelectorFromString(@"viewModeClicked:"))
+    {
+      return (NSSegmentedControl *)view;
+    }
+  for (sub in [view subviews])
+    {
+      NSSegmentedControl *found = findViewMode(sub);
+      if (found != nil)
+        {
+          return found;
+        }
+    }
+  return nil;
+}
+
+/* Shows the files as a list, as the panel does by default. */
+static NSTableView *showList(NSOpenPanel *panel)
+{
+  NSSegmentedControl *mode = findViewMode([panel contentView]);
+  if (mode != nil && [mode selectedSegment] != 0)
+    {
+      [mode setSelectedSegment: 0];
+      [mode sendAction: [mode action] to: [mode target]];
+      spin(0.3);
+    }
+  return findList([panel contentView]);
+}
+
+static NSInteger rowNamed(NSTableView *list, NSString *name)
+{
+  NSInteger row;
+  NSTableColumn *column = [[list tableColumns] objectAtIndex: 0];
+  for (row = 0; row < [list numberOfRows]; row++)
+    {
+      id value = [[list dataSource] tableView: list objectValueForTableColumn: column row: row];
+      if ([[value description] isEqual: name])
+        {
+          return row;
+        }
+    }
+  return -1;
+}
+
+static NSEvent *mouse(NSEventType type, NSTableView *list, NSPoint point)
+{
+  return [NSEvent mouseEventWithType: type
+                            location: [list convertPoint: point toView: nil]
+                       modifierFlags: 0
+                           timestamp: [[NSProcessInfo processInfo] systemUptime]
+                        windowNumber: [[list window] windowNumber]
+                             context: nil
+                         eventNumber: 0
+                          clickCount: 1
+                            pressure: 1];
+}
+
+/* A single click on the row: the release waits in the queue for the
+ * table's own tracking, as it does when a user clicks. */
+static BOOL clickRow(NSTableView *list, NSString *name)
+{
+  NSInteger row = rowNamed(list, name);
+  if (row < 0)
+    {
+      return NO;
+    }
+  NSRect rect = [list rectOfRow: row];
+  NSPoint point = NSMakePoint(NSMidX(rect), NSMidY(rect));
+  [NSApp postEvent: mouse(NSLeftMouseUp, list, point) atStart: NO];
+  [list mouseDown: mouse(NSLeftMouseDown, list, point)];
+  spin(0.2);
+  return YES;
+}
+
+@interface Driver : NSObject
+{
+@public
+  NSOpenPanel *panel;
+  NSString *click;
+  BOOL entered;      /* Open went into the folder instead of ending */
+  NSTimer *checkTimer;
+}
+- (void) drive: (NSTimer *)timer;
+- (void) check: (NSTimer *)timer;
+@end
+
+@implementation Driver
+- (void) drive: (NSTimer *)timer
+{
+  NSTableView *list = showList(panel);
+  PASS(samePath([panel directory], root), "the panel shows the folder it was asked to (%s)",
+       [[panel directory] UTF8String]);
+  PASS(list != nil && clickRow(list, click), "the list shows %s to click", [click UTF8String]);
+  /* No events are read after Open: the one that wakes the modal loop when
+   * Open ends it must reach that loop. */
+  [panel ok: nil];
+  checkTimer = [NSTimer timerWithTimeInterval: 0.3 target: self selector: @selector(check:)
+                                     userInfo: nil repeats: NO];
+  [[NSRunLoop currentRunLoop] addTimer: checkTimer forMode: NSModalPanelRunLoopMode];
+}
+
+/* Only runs while the panel is still up: Open did not end it. */
+- (void) check: (NSTimer *)timer
+{
+  entered = samePath([panel directory], [root stringByAppendingPathComponent: click]);
+  [panel cancel: nil];
+}
+@end
+
+static NSInteger run(NSOpenPanel *panel, NSString *click, BOOL *entered)
+{
+  Driver *driver = [[Driver new] autorelease];
+  NSTimer *timer;
+  NSInteger result;
+
+  driver->panel = panel;
+  driver->click = click;
+  timer = [NSTimer timerWithTimeInterval: 0.4 target: driver selector: @selector(drive:)
+                                userInfo: nil repeats: NO];
+  [[NSRunLoop currentRunLoop] addTimer: timer forMode: NSModalPanelRunLoopMode];
+  result = [panel runModalForDirectory: root file: nil];
+  /* Open ended the run: the check must not reach the next one. */
+  [driver->checkTimer invalidate];
+  if (entered != NULL)
+    {
+      *entered = driver->entered;
+    }
+  return result;
+}
+
+int main(int argc, char **argv)
+{
+  CREATE_AUTORELEASE_POOL(arp);
+  NSString *path = [[[NSFileManager defaultManager] currentDirectoryPath]
+    stringByAppendingPathComponent: @"../GershwinBehaviors.bundle"];
+  NSBundle *bundle = [NSBundle bundleWithPath: path];
+  NSFileManager *fm = [NSFileManager defaultManager];
+  NSString *folder;
+  NSOpenPanel *panel;
+  BOOL entered = NO;
+
+  START_SET("GBFilePanels choosing a folder in the list")
+
+  root = [NSTemporaryDirectory() stringByAppendingPathComponent:
+           [NSString stringWithFormat: @"t_GBOpenFolder-%d", (int)getpid()]];
+  folder = [root stringByAppendingPathComponent: @"Chapters"];
+  [fm createDirectoryAtPath: folder withIntermediateDirectories: YES attributes: nil error: NULL];
+  [@"note" writeToFile: [root stringByAppendingPathComponent: @"note.txt"]
+            atomically: NO encoding: NSUTF8StringEncoding error: NULL];
+
+  [NSApplication sharedApplication];
+  PASS([bundle load], "behaviors bundle loads from %s", [path UTF8String]);
+
+  panel = [NSOpenPanel openPanel];
+  [panel setCanChooseFiles: YES];
+  [panel setCanChooseDirectories: YES];
+  [panel setAllowsMultipleSelection: YES];
+  PASS(run(panel, @"Chapters", NULL) == NSFileHandlingPanelOKButton,
+       "a panel that chooses folders ends with Open on a folder");
+  PASS([[panel URLs] count] == 1 && samePath([[[panel URLs] lastObject] path], folder),
+       "and answers the folder clicked, not the one shown (%s)",
+       [[[[panel URLs] lastObject] path] UTF8String]);
+  PASS(samePath([panel filename], folder), "also as its file name");
+
+  panel = [NSOpenPanel openPanel];
+  [panel setCanChooseFiles: YES];
+  [panel setCanChooseDirectories: YES];
+  [panel setAllowsMultipleSelection: NO];
+  PASS(run(panel, @"note.txt", NULL) == NSFileHandlingPanelOKButton
+       && samePath([[[panel URLs] lastObject] path], [root stringByAppendingPathComponent: @"note.txt"]),
+       "a file clicked is still the answer");
+
+  panel = [NSOpenPanel openPanel];
+  [panel setCanChooseFiles: NO];
+  [panel setCanChooseDirectories: YES];
+  PASS(run(panel, @"Chapters", NULL) == NSFileHandlingPanelOKButton
+       && samePath([[[panel URLs] lastObject] path], folder),
+       "a panel that chooses only folders answers the folder clicked");
+
+  panel = [NSOpenPanel openPanel];
+  [panel setCanChooseFiles: YES];
+  [panel setCanChooseDirectories: NO];
+  PASS(run(panel, @"Chapters", &entered) == NSFileHandlingPanelCancelButton && entered,
+       "a panel that chooses only files goes into the folder on Open");
+
+  [fm removeItemAtPath: root error: NULL];
+  END_SET("GBFilePanels choosing a folder in the list")
+
+  DESTROY(arp);
+  return 0;
+}
