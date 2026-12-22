@@ -96,6 +96,25 @@ static const float METRICS_TEXT_INPUT_SELECTION_HEIGHT = 16.0;
 static const float METRICS_TEXT_INPUT_FOCUS_RING_WIDTH_TOP = 2.0;
 static const float METRICS_TEXT_INPUT_FOCUS_RING_WIDTH_SIDES = 3.0;
 
+// Path controls (breadcrumbs) show one segment per folder: a small icon, the
+// standard space between a control and its icon, and the name in the small
+// system font. A chevron with that same space on both sides separates two
+// segments; there is none after the last.
+static const float METRICS_PATH_ICON_SIDE = 16.0;
+static const float METRICS_PATH_CHEVRON_WIDTH = 4.0;
+static const float METRICS_PATH_CHEVRON_HEIGHT = 8.0;
+static const float METRICS_PATH_CHEVRON_STROKE = 1.5;
+// A name that is shortened for lack of room keeps at least this width, enough
+// for a letter or two and the ellipsis
+static const float METRICS_PATH_MIN_TITLE_WIDTH = 24.0;
+// The icons of a disabled path control fade along with its names
+static const float METRICS_PATH_DISABLED_ICON_FRACTION = 0.5;
+// The last segment, where the user is, has the normal text color; the ones
+// that lead there are a little lighter, and the chevrons lighter still.
+// Opacities of the text color, so they stay readable with any color scheme.
+static const float METRICS_PATH_PARENT_OPACITY = 0.65;
+static const float METRICS_PATH_CHEVRON_OPACITY = 0.35;
+
 // Tabs shall be 30px high
 static const float METRICS_TAB_HEIGHT = 30.0;
 

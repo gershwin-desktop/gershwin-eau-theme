@@ -85,3 +85,6 @@ t_SegmentTypingAttributesFreed_TOOL_LIBS += -lgnustep-gui -lgnustep-base -lobjc
 
 # The theme under test is loaded at run time with -GSTheme.
 t_MenuShiftShortcut_TOOL_LIBS += -lgnustep-gui -lgnustep-base
+
+# The theme under test is loaded at run time with -GSTheme.
+t_PathControl_TOOL_LIBS += -lgnustep-gui -lgnustep-base
