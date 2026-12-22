@@ -27,6 +27,7 @@
 - (void)_selectTextInColumn:(int)column;
 - (void)_setupForDirectory:(NSString *)path file:(NSString *)filename;
 - (void)_reloadBrowser;
+- (void)_updateDefaultDirectory;
 - (void)controlTextDidChange:(NSNotification *)note;
 @end
 
@@ -366,6 +367,9 @@
 @implementation GBOpenPanel
 {
   GBFileDialogChrome *_chrome;
+  /* The folder the last run answered, which the next run shows selected
+   * in the folder around it. */
+  NSString *_chosenFolder;
 }
 
 - (id)_initWithoutGModel
@@ -407,13 +411,48 @@
   [_chrome directoryDidChange];
 }
 
+/* The stock panel remembers the folder of its answer as the one to open
+ * next; when a folder is the answer, that is inside it, where the user
+ * never was.  The folder around it is remembered instead. */
+- (void)_updateDefaultDirectory
+{
+  if ([self canChooseDirectories] && [_browser selectedColumn] != [_browser lastColumn])
+    {
+      _chosenFolder = [_directory copy];
+      [[NSUserDefaults standardUserDefaults]
+        setObject: [_chosenFolder stringByDeletingLastPathComponent]
+           forKey: @"NSDefaultOpenDirectory"];
+      return;
+    }
+  _chosenFolder = nil;
+  [super _updateDefaultDirectory];
+}
+
 - (void)_setupForDirectory:(NSString *)path file:(NSString *)filename
 {
+  NSString *select = nil;
+  if (_chosenFolder != nil && [filename length] == 0)
+    {
+      /* A run that names no folder, or the one around the last answer,
+       * opens there with the answer selected.  This panel object keeps the
+       * answer as its folder, a new one from +openPanel the folder around. */
+      NSString *around = [_chosenFolder stringByDeletingLastPathComponent];
+      if (path == nil || [[path stringByStandardizingPath] isEqual: around])
+        {
+          path = around;
+          select = [_chosenFolder lastPathComponent];
+        }
+    }
+  _chosenFolder = nil;
   [super _setupForDirectory: path file: filename];
   /* The panel is shared: a Go to row left open belongs to its last run. */
   [_chrome closeGoToFolderRow];
   [_chrome directoryDidChange];
   [_chrome settingsDidChange];
+  if (select != nil)
+    {
+      [_chrome selectEntryNamed: select];
+    }
 }
 
 - (void)_reloadBrowser

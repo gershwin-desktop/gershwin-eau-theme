@@ -63,6 +63,8 @@
  * folders may be chosen) or goes into; nil while the list is not shown or
  * no folder is selected in it. */
 - (NSString *)selectedFolder;
+/* Selects the file or folder of that name in the list and scrolls to it. */
+- (void)selectEntryNamed:(NSString *)name;
 /* Shows the folder, as a double click on it does. */
 - (void)enterFolder:(NSString *)path;
 /* Re-reads the mounted volumes shown under Devices. */

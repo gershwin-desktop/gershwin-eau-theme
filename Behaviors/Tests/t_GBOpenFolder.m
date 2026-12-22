@@ -196,6 +196,46 @@ static NSInteger run(NSOpenPanel *panel, NSString *click, BOOL *entered)
   return result;
 }
 
+/* What the next run shows: its folder and the row selected in its list. */
+@interface Looker : NSObject
+{
+@public
+  NSOpenPanel *panel;
+  NSString *directory;
+  NSString *selected;
+}
+- (void) look: (NSTimer *)timer;
+@end
+
+@implementation Looker
+- (void) look: (NSTimer *)timer
+{
+  NSTableView *list = showList(panel);
+  NSInteger row = [list selectedRow];
+  directory = [[panel directory] copy];
+  if (row >= 0)
+    {
+      NSTableColumn *column = [[list tableColumns] objectAtIndex: 0];
+      selected = [[[[list dataSource] tableView: list objectValueForTableColumn: column row: row]
+                    description] copy];
+    }
+  [panel cancel: nil];
+}
+@end
+
+/* A run that names no folder, as most applications start one. */
+static Looker *lookAtNextRun(NSOpenPanel *panel)
+{
+  Looker *looker = [[Looker new] autorelease];
+  looker->panel = panel;
+  [[NSRunLoop currentRunLoop]
+    addTimer: [NSTimer timerWithTimeInterval: 0.4 target: looker selector: @selector(look:)
+                                    userInfo: nil repeats: NO]
+     forMode: NSModalPanelRunLoopMode];
+  [panel runModalForDirectory: nil file: nil];
+  return looker;
+}
+
 int main(int argc, char **argv)
 {
   CREATE_AUTORELEASE_POOL(arp);
@@ -244,6 +284,23 @@ int main(int argc, char **argv)
   PASS(run(panel, @"Chapters", NULL) == NSFileHandlingPanelOKButton
        && samePath([[[panel URLs] lastObject] path], folder),
        "a panel that chooses only folders answers the folder clicked");
+
+  /* The next panel opens where the user was, not inside the answer */
+  Looker *again = lookAtNextRun(panel);
+  PASS(samePath(again->directory, root) && [again->selected isEqual: @"Chapters"],
+       "the same panel opens again on the folder chosen, selected (%s, %s)",
+       [again->directory UTF8String], [again->selected UTF8String]);
+  panel = [NSOpenPanel openPanel];
+  [panel setCanChooseFiles: NO];
+  [panel setCanChooseDirectories: YES];
+  run(panel, @"Chapters", NULL);
+  panel = [NSOpenPanel openPanel];
+  [panel setCanChooseFiles: NO];
+  [panel setCanChooseDirectories: YES];
+  again = lookAtNextRun(panel);
+  PASS(samePath(again->directory, root) && [again->selected isEqual: @"Chapters"],
+       "so does the next open panel asked for (%s, %s)",
+       [again->directory UTF8String], [again->selected UTF8String]);
 
   panel = [NSOpenPanel openPanel];
   [panel setCanChooseFiles: YES];

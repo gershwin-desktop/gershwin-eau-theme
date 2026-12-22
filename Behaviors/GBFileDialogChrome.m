@@ -1975,6 +1975,21 @@ static BOOL GBTextIsPath(NSString *text)
   return e.path;
 }
 
+- (void)selectEntryNamed:(NSString *)name
+{
+  NSUInteger i;
+  for (i = 0; i < [_entries count]; i++)
+    {
+      GBFileEntry *e = [_entries objectAtIndex: i];
+      if ([[e.path lastPathComponent] isEqual: name])
+        {
+          [_list selectRowIndexes: [NSIndexSet indexSetWithIndex: i] byExtendingSelection: NO];
+          [_list scrollRowToVisible: i];
+          return;
+        }
+    }
+}
+
 - (void)enterFolder:(NSString *)path
 {
   /* A search belongs to the folder it was typed in. */
