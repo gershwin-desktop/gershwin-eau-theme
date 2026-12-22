@@ -916,7 +916,17 @@ static void initMenuItemCellSwizzling(void) {
   if (modifierMask & NSControlKeyMask)   { [result appendString: @"⌃"]; }
   if (modifierMask & NSAlternateKeyMask) { [result appendString: @"⌥"]; }
   if (modifierMask & NSCommandKeyMask)   { [result appendString: @"⌘"]; }
-  if (modifierMask & NSShiftKeyMask)     { [result appendString: @"⇧"]; }
+  /* An uppercase letter is how an application asks for Shift (libs-gui
+     matches "O" against Shift-O), so it is shown like Shift in the mask;
+     otherwise Command-O and Shift-Command-O look the same. */
+  BOOL shift = (modifierMask & NSShiftKeyMask) != 0;
+  if ([keyEquivalent length] == 1
+      && [[NSCharacterSet uppercaseLetterCharacterSet]
+           characterIsMember: [keyEquivalent characterAtIndex: 0]])
+    {
+      shift = YES;
+    }
+  if (shift)                             { [result appendString: @"⇧"]; }
 
   [result appendString: [NSMenuItemCell EAUsymbolForKeyEquivalent: keyEquivalent]];
 

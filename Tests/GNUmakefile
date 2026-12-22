@@ -11,12 +11,13 @@ TEST_TOOL_NAME = t_AlertPanelScrolling t_ButtonSpaceKey \
 	t_EauDecorationScale t_SegmentInsetGlyph t_ToolbarGradient \
 	t_TexturedButtonCorners t_AlertPanelTightButton \
 	t_InactiveToolbarControls t_SegmentFillsControl \
-	t_SegmentTypingAttributesFreed t_DockProgressSet
+	t_SegmentTypingAttributesFreed t_DockProgressSet t_MenuShiftShortcut
 
 ADDITIONAL_CPPFLAGS += -I$(GNUSTEP_MAKEFILES)/TestFramework
 
 t_AlertPanelScrolling_OBJC_FILES = t_AlertPanelScrolling.m
 t_ButtonSpaceKey_OBJC_FILES = t_ButtonSpaceKey.m
+t_MenuShiftShortcut_OBJC_FILES = t_MenuShiftShortcut.m
 t_ProgressStripes_OBJC_FILES = t_ProgressStripes.m
 t_AlertPanelButtonRow_OBJC_FILES = t_AlertPanelButtonRow.m
 t_AlertPanelButtonFont_OBJC_FILES = t_AlertPanelButtonFont.m
