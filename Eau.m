@@ -207,14 +207,15 @@ NSColor *EauSafeCalibratedRGB(NSColor *c)
 
 /**
  * Override GSTheme's keyForKeyEquivalent: to convert GNUstep key equivalent
- * strings to Mac-style symbols with Shift shown after Command.
+ * strings to the modifier symbols menus show.
  *
  * The NSMenuItemCell _keyEquivalentString produces strings like "/#s" where
  * modifiers are single-character codes (^=Control, +=Alternate, /=Shift, #=Command)
  * ordered Control → Alternate → Shift → Command → Key.
  *
- * This override converts to Mac Unicode symbols (⌃⌥⌘⇧) and reorders to
- * Control → Alternate → Command → Shift → Key.
+ * This override converts them to the symbols (⌃⌥⇧⌘) in the same order,
+ * the one menus have always shown, so the Command symbol stands next to the
+ * key; NSMenuItemCell+Eau.m draws them in that order too.
  */
 - (NSString *) keyForKeyEquivalent: (NSString *)aString
 {
@@ -247,12 +248,11 @@ NSColor *EauSafeCalibratedRGB(NSColor *c)
   // Remaining characters are the key name
   NSString *key = [aString substringFromIndex: pos];
 
-  // Build Mac-style string: Control ⌃ → Option ⌥ → Command ⌘ → Shift ⇧ → Key
   NSMutableString *result = [NSMutableString string];
   if (hasControl)  { [result appendString: @"⌃"]; }
   if (hasAlternate){ [result appendString: @"⌥"]; }
-  if (hasCommand)  { [result appendString: @"⌘"]; }
   if (hasShift)    { [result appendString: @"⇧"]; }
+  if (hasCommand)  { [result appendString: @"⌘"]; }
 
   // Uppercase single-letter keys
   if ([key length] == 1)

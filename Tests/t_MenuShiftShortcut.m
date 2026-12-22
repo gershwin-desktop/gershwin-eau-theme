@@ -34,8 +34,14 @@ int main(void)
   NSString *shift = [NSString stringWithFormat: @"%C", (unichar)0x21E7];
   NSString *command = [NSString stringWithFormat: @"%C", (unichar)0x2318];
   /* Built here: a comma inside a PASS argument would split it */
-  NSString *shiftO = [NSString stringWithFormat: @"%@%@O", command, shift];
-  NSString *shiftZ = [NSString stringWithFormat: @"%@%@Z", command, shift];
+  NSString *shiftO = [NSString stringWithFormat: @"%@%@O", shift, command];
+  NSString *shiftZ = [NSString stringWithFormat: @"%@%@Z", shift, command];
+  /* Control, Option, Shift, Command: the order menus have always shown */
+  NSString *option = [NSString stringWithFormat: @"%C", (unichar)0x2325];
+  NSString *control = [NSString stringWithFormat: @"%C", (unichar)0x2303];
+  NSString *allFour = [NSString stringWithFormat: @"%@%@%@%@Z", control, option, shift, command];
+  NSString *shownAll = shown(@"z", NSControlKeyMask | NSAlternateKeyMask
+                                   | NSShiftKeyMask | NSCommandKeyMask);
   NSString *upperZ = shown(@"Z", NSCommandKeyMask | NSShiftKeyMask);
 
   START_SET("shortcuts with Shift in the menu")
@@ -47,6 +53,8 @@ int main(void)
   PASS([shown(@"O", NSCommandKeyMask) isEqual: shiftO],
        "an uppercase letter shows Shift (%s)", [shown(@"O", NSCommandKeyMask) UTF8String]);
   PASS([upperZ isEqual: shiftZ], "Shift in the mask too is shown once (%s)", [upperZ UTF8String]);
+  PASS([shownAll isEqual: allFour], "modifiers go Control, Option, Shift, Command (%s)",
+       [shownAll UTF8String]);
   PASS([shown(@"]", NSCommandKeyMask) isEqual: [command stringByAppendingString: @"]"]],
        "a sign without case shows no Shift");
   END_SET("shortcuts with Shift in the menu")

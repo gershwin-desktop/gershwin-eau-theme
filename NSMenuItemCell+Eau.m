@@ -911,11 +911,12 @@ static void initMenuItemCellSwizzling(void) {
       return [NSString stringWithFormat: @"⌘%@", [key uppercaseString]];
     }
 
-  // Modifier symbols in Mac order: Control, Option, Command, Shift
+  /* Modifier symbols in the order menus have always shown them: Control,
+     Option, Shift, Command, so the Command symbol stands right before the
+     key in every item. */
   NSMutableString *result = [NSMutableString string];
   if (modifierMask & NSControlKeyMask)   { [result appendString: @"⌃"]; }
   if (modifierMask & NSAlternateKeyMask) { [result appendString: @"⌥"]; }
-  if (modifierMask & NSCommandKeyMask)   { [result appendString: @"⌘"]; }
   /* An uppercase letter is how an application asks for Shift (libs-gui
      matches "O" against Shift-O), so it is shown like Shift in the mask;
      otherwise Command-O and Shift-Command-O look the same. */
@@ -927,6 +928,7 @@ static void initMenuItemCellSwizzling(void) {
       shift = YES;
     }
   if (shift)                             { [result appendString: @"⇧"]; }
+  if (modifierMask & NSCommandKeyMask)   { [result appendString: @"⌘"]; }
 
   [result appendString: [NSMenuItemCell EAUsymbolForKeyEquivalent: keyEquivalent]];
 
