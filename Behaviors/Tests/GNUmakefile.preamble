@@ -100,6 +100,8 @@ t_GBMenuBuildLayout_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 # is linked as for t_GBMenuFirstResponder, but never sent -init.
 t_GBMenuInAppBar_OBJC_FILES += ../GBMenuClient.m ../GBMenuServerLink.m ../GBMenuProcess.m ../GBMenuIndexPath.m
 t_GBMenuInAppBar_TOOL_LIBS += -lgnustep-gui -lgnustep-base -ldispatch
+t_GBMenuPushCoalescing_OBJC_FILES += ../GBMenuClient.m ../GBMenuServerLink.m ../GBMenuProcess.m ../GBMenuIndexPath.m
+t_GBMenuPushCoalescing_TOOL_LIBS += -lgnustep-gui -lgnustep-base -ldispatch
 
 # The defaults are checked directly and through the panels of the built
 # GershwinBehaviors bundle, which the test loads at run time.

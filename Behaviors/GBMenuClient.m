@@ -23,11 +23,14 @@ static NSString *const GBMenuClientNamePrefix = @"io.github.gershwin-desktop.Men
 
 NSString *const GBMenuBarDidBeginTrackingNotification = @"GBMenuBarDidBeginTrackingNotification";
 static BOOL gForceExternalMenuByEnv = NO;
-static BOOL gPendingMenuUpdate = NO;
+/* What the next push of whole menus sends; see -_requestPushOfApplicationMenu:window:. */
+static BOOL gApplicationPushScheduled = NO;
+static BOOL gWindowPushScheduled = NO;
+static BOOL gPushWantsApplicationMenu = NO;
 static NSWindow *gPendingMenuWindow = nil;
-static BOOL gPendingApplicationMenuPush = NO;
 /* Depth of _serializeMenu: calls in progress; see there. */
 static NSUInteger gSerializeDepth = 0;
+static NSUInteger gFullSerializations = 0;
 /* the enabled states last sent for a window, so the check after each event
    sends only a change; nil after a whole menu was sent */
 static NSDictionary *gLastStates = nil;
@@ -127,6 +130,11 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
   return client;
 }
 
++ (NSUInteger)fullSerializationCount
+{
+  return gFullSerializations;
+}
+
 - (id)init
 {
   if ((self = [super init]) != nil)
@@ -155,6 +163,7 @@ static BOOL GBEnvironmentContainsAppMenuToken(void)
       serverLink = [[GBMenuServerLink alloc] initWithServerName: GBMenuServerName
                                                      clientName: [self _menuClientName]
                                                        delegate: self];
+      awaitingMenuServer = YES;
       menuServerAvailable = [serverLink serverFoundWaitingAtMost: 0.25];
       /* Menu may still be starting (at login, or after it was replaced or
          restarted) and not have registered its server yet.  While it runs
@@ -398,10 +407,12 @@ void GBTakeDownInAppMenuBar(NSMenu *mainMenu)
 {
   [self _ensureMenuClientRegistered: YES];
   /* A windowless app (no key window ever) has no setMenu:forWindow: call to
-     trigger a server connection.  This push lets the link reconnect so the
-     app menu reaches Menu.app even when Menu.app started after this app -
-     the app-level push is Menu.app's only way to learn about such apps. */
-  [self _pushApplicationMenu];
+     trigger a server connection.  This push lets a link that lost Menu.app
+     reconnect so the app menu reaches a Menu.app that was started again -
+     the app-level push is Menu.app's only way to learn about such apps.
+     Before the link has connected for the first time it looks for Menu.app
+     by itself, and nothing is pushed. */
+  [self _requestPushOfApplicationMenu: YES window: nil];
 }
 
 /* Called by the link on the main thread whenever it (re)connected.  What
@@ -412,6 +423,7 @@ void GBTakeDownInAppMenuBar(NSMenu *mainMenu)
   (void)link;
   BOOL wasAvailable = menuServerAvailable;
   menuServerAvailable = YES;
+  awaitingMenuServer = NO;
   if (!wasAvailable)
     {
       /* An app that started before Menu.app answered (Workspace starts
@@ -419,13 +431,16 @@ void GBTakeDownInAppMenuBar(NSMenu *mainMenu)
          shows the same titles, so the app's copy has to go. */
       GBTakeDownInAppMenuBar([NSApp mainMenu]);
     }
-  [self _pushApplicationMenu];
+  gPushWantsApplicationMenu = YES;
   NSWindow *keyWindow = [NSApp keyWindow];
   NSMenu *mainMenu = [NSApp mainMenu];
   if (keyWindow != nil && mainMenu != nil && [mainMenu numberOfItems] > 0)
     {
       [self setMenu: mainMenu forWindow: keyWindow];
     }
+  /* Menu.app shows nothing for this application until it has the menus:
+     both go now, from one serialization. */
+  [self gb_sendPendingMenus];
 }
 
 - (NSNumber *)_windowIdentifierForWindow:(NSWindow *)window
@@ -581,6 +596,7 @@ static NSData *GBMenuImageData(NSImage *image, CGFloat maxSide)
     {
       if (gSerializeDepth == 1)
         {
+          gFullSerializations++;
           [self _recursiveMenuUpdate:menu];
         }
 
@@ -653,25 +669,172 @@ static NSData *GBMenuImageData(NSImage *image, CGFloat maxSide)
   [self _ensureMenuClientRegistered: NO];
 }
 
-/* Opening a window can change many menu items at once; a synchronous push
-   of the whole application menu for each of them stalled the app for
-   seconds, so the pushes are coalesced like gb_sendPendingMenu. */
-- (void) _schedulePushApplicationMenu
+/* Every push of a whole menu goes through here.  While an application
+   starts, its main menu is set, its window becomes key, it becomes active
+   and its items change one after the other, and opening a window changes
+   many items at once: a push for each of these validated and serialized the
+   same menu again and again (three times in every launch, once per changed
+   item before the pushes were first coalesced, which stalled the app for
+   seconds).  The requests are collected instead and sent together by
+   -gb_sendPendingMenus.  A request made after that starts the next push, so
+   the last state always goes out.
+
+   A window's menu goes a moment after the first request for a window, as
+   it always did: which window is key by then (the document, or the sheet
+   that has come down on it meanwhile) decides which of them Menu.app gets a
+   menu for, and that must not depend on when the application's own menu
+   happened to be asked for.  The application's menu goes with it, or a
+   moment after its own first request when no window is waiting. */
+- (void) _requestPushOfApplicationMenu: (BOOL)application window: (NSWindow *)window
 {
-  if (gPendingApplicationMenuPush)
+  if (awaitingMenuServer)
     {
+      /* Nobody to send to, and -menuServerLinkDidConnect: pushes the
+         application's menu and the key window's when there is. */
       return;
     }
-  gPendingApplicationMenuPush = YES;
-  [self performSelector: @selector(gb_sendPendingApplicationMenu)
-             withObject: nil
-             afterDelay: 0.1];
+  if (window != nil)
+    {
+      /* As before, of several windows only the last one asked for is sent;
+         the others get theirs when they become key. */
+      gPendingMenuWindow = window;
+      if (!gWindowPushScheduled)
+        {
+          gWindowPushScheduled = YES;
+          [self performSelector: @selector(gb_sendPendingMenus)
+                     withObject: nil
+                     afterDelay: 0.1];
+        }
+    }
+  if (application)
+    {
+      gPushWantsApplicationMenu = YES;
+      if (!gApplicationPushScheduled && !gWindowPushScheduled)
+        {
+          gApplicationPushScheduled = YES;
+          [self performSelector: @selector(gb_sendPendingApplicationMenu)
+                     withObject: nil
+                     afterDelay: 0.1];
+        }
+    }
 }
 
 - (void) gb_sendPendingApplicationMenu
 {
-  gPendingApplicationMenuPush = NO;
-  [self _pushApplicationMenu];
+  gApplicationPushScheduled = NO;
+  if (gWindowPushScheduled)
+    {
+      /* A window's menu is about to go, at most as much later as this was
+         waited for: the application's menu goes with it, from the same
+         validation and serialization. */
+      return;
+    }
+  [self gb_sendPendingMenus];
+}
+
+- (void) gb_sendPendingMenus
+{
+  BOOL application = gPushWantsApplicationMenu;
+  NSWindow *window = gPendingMenuWindow;
+
+  /* Called ahead of a delayed perform (Menu.app asked, or has just
+     answered), that one would otherwise fire with nothing left to send. */
+  if (gWindowPushScheduled)
+    {
+      [NSObject cancelPreviousPerformRequestsWithTarget: self
+                                               selector: @selector(gb_sendPendingMenus)
+                                                 object: nil];
+    }
+  if (gApplicationPushScheduled)
+    {
+      [NSObject cancelPreviousPerformRequestsWithTarget: self
+                                               selector: @selector(gb_sendPendingApplicationMenu)
+                                                 object: nil];
+    }
+  gWindowPushScheduled = NO;
+  gApplicationPushScheduled = NO;
+  gPushWantsApplicationMenu = NO;
+  gPendingMenuWindow = nil;
+  if (awaitingMenuServer)
+    {
+      return;
+    }
+
+  NSMenu *applicationMenu = nil;
+  if (application)
+    {
+      NSMenu *mainMenu = [NSApp mainMenu];
+      if (mainMenu != nil && [mainMenu numberOfItems] > 0
+          && [self _ensureMenuClientRegistered: NO])
+        {
+          applicationMenu = mainMenu;
+        }
+    }
+  NSNumber *windowId = (window != nil) ? [self _windowIdentifierForWindow: window] : nil;
+  NSMenu *windowMenu = (windowId != nil) ? [menuByWindowId objectForKey: windowId] : nil;
+
+  /* The window's menu is the application's main menu, so one validation
+     and one serialization serve both. */
+  NSDictionary *applicationData = nil;
+  NSDictionary *windowData = nil;
+  if (applicationMenu != nil)
+    {
+      applicationData = [self _serializeMenu: applicationMenu];
+    }
+  if (windowMenu != nil)
+    {
+      windowData = (windowMenu == applicationMenu)
+        ? applicationData : [self _serializeMenu: windowMenu];
+    }
+
+  if (applicationData != nil)
+    {
+      [serverLink updateApplicationMenu: applicationData];
+    }
+  if (windowData != nil)
+    {
+      [serverLink updateMenu: windowData forWindow: windowId];
+      [self _statesWereSentWithMenu: windowMenu
+                          forWindow: windowId
+               withApplicationMenu: (applicationData != nil)];
+    }
+}
+
+/* A whole menu carries its states.  They used to be forgotten here, which
+   made the check after the next events validate the menu twice and send
+   every state once more.  The tree was validated a moment ago by
+   _serializeMenu:, so the states are read off it as they were sent, and the
+   check sends only what changes from now on. */
+- (void) _statesWereSentWithMenu: (NSMenu *)menu
+                       forWindow: (NSNumber *)windowId
+            withApplicationMenu: (BOOL)applicationMenuSent
+{
+  NSDictionary *states = [self _serializeMenuWithIndexPaths: menu];
+
+  gLastStates = states;
+  gLastStatesWindow = windowId;
+  /* The states push that followed every whole menu also refreshed the
+     application-level menu, which shows the same items when the app has no
+     window; it still gets them when it was not sent itself just now. */
+  if (!applicationMenuSent && states != nil && menu == [NSApp mainMenu])
+    {
+      [serverLink updateApplicationStates: states];
+    }
+  if ([windowId isEqual: [self _keyWindowIdentifier]])
+    {
+      /* What the pending check would validate was validated and sent just
+         now; the next events schedule it again. */
+      [NSObject cancelPreviousPerformRequestsWithTarget: self
+                                               selector: @selector(_pushMenuEnabledStatesIfChanged)
+                                                 object: nil];
+    }
+}
+
+- (NSNumber *) _keyWindowIdentifier
+{
+  NSWindow *keyWindow = [NSApp keyWindow];
+
+  return (keyWindow != nil) ? [self _windowIdentifierForWindow: keyWindow] : nil;
 }
 
 - (void) macintoshMenuDidChange: (NSNotification*)notification
@@ -700,7 +863,7 @@ static NSData *GBMenuImageData(NSImage *image, CGFloat maxSide)
       /* Always keep the application-level menu in sync too.  This is what the
          menu bar shows when the app is frontmost but has no window (windowless
          app, or the last window closed). */
-      [self _schedulePushApplicationMenu];
+      [self _requestPushOfApplicationMenu: YES window: nil];
     }
 }
 
@@ -709,8 +872,10 @@ static NSData *GBMenuImageData(NSImage *image, CGFloat maxSide)
   (void)notification;
   /* A windowless app can become the active application (e.g. via Alt-Tab or
      the app launcher) without any window becoming key.  Re-push the app menu
-     so Menu.app is guaranteed to show it. */
-  [self _pushApplicationMenu];
+     so Menu.app is guaranteed to show it.  It goes with whatever else the
+     activation brings (a window that becomes key, items that change),
+     where it used to be validated and serialized on its own first. */
+  [self _requestPushOfApplicationMenu: YES window: nil];
 }
 
 - (void) applicationWillTerminate: (NSNotification*)notification
@@ -741,48 +906,6 @@ static NSData *GBMenuImageData(NSImage *image, CGFloat maxSide)
     }
 }
 
-- (void) sendMenu:(NSWindow*)w {
-
-  NSNumber *windowId = [self _windowIdentifierForWindow:w];
-  NSMenu *m = [menuByWindowId objectForKey:windowId];
-  if (windowId == nil || m == nil)
-    {
-      return;
-    }
-  NSDictionary *menuData = [self _serializeMenu:m];
-  if (menuData != nil)
-    {
-      [serverLink updateMenu: menuData forWindow: windowId];
-      /* the whole menu carries its states: compare against those from now */
-      gLastStates = nil;
-    }
-}
-
-/* Push this app's application-level menu (its main menu) to Menu.app.  This
-   is the menu the global bar shows when the app is the frontmost application
-   but has no window (windowless app, or the last window closed).  This
-   serializes and validates the whole menu, so frequent callers go through
-   _schedulePushApplicationMenu. */
-- (void) _pushApplicationMenu
-{
-  NSMenu *mainMenu = [NSApp mainMenu];
-  if (mainMenu == nil || [mainMenu numberOfItems] == 0)
-    {
-      return;
-    }
-
-  if (![self _ensureMenuClientRegistered: NO])
-    {
-      return;
-    }
-
-  NSDictionary *menuData = [self _serializeMenu:mainMenu];
-  if (menuData != nil)
-    {
-      [serverLink updateApplicationMenu: menuData];
-    }
-}
-
 /* Menu.app asks the client to re-push its application-level menu (startup
    recovery, or after the app's last window closed). */
 - (oneway void)requestApplicationMenuUpdate
@@ -797,7 +920,9 @@ static NSData *GBMenuImageData(NSImage *image, CGFloat maxSide)
       return;
     }
 
-  [self _pushApplicationMenu];
+  /* Menu.app is waiting for it: sent now, with whatever else is pending. */
+  gPushWantsApplicationMenu = YES;
+  [self gb_sendPendingMenus];
 }
 
 - (oneway void)menuBarDidBeginTracking
@@ -828,10 +953,23 @@ static NSData *GBMenuImageData(NSImage *image, CGFloat maxSide)
 // bar when the user next looks at it.
 - (void)_pushMenuEnabledStates
 {
+  [self _pushMenuEnabledStatesValidated: nil ofMenu: nil];
+}
+
+/* With states, the ones the caller has just validated and read off the given
+   menu, which are then sent as they are instead of being validated and
+   serialized a second time. */
+- (void)_pushMenuEnabledStatesValidated:(NSDictionary *)states ofMenu:(NSMenu *)statesMenu
+{
   NSDictionary *windowData = nil;
   NSMenu *windowMenu = nil;
-  NSWindow *keyWindow = [NSApp keyWindow];
-  NSNumber *windowId = keyWindow ? [self _windowIdentifierForWindow:keyWindow] : nil;
+  NSNumber *windowId = [self _keyWindowIdentifier];
+
+  if (awaitingMenuServer)
+    {
+      /* Nobody to send to; the whole menus go when Menu.app answers. */
+      return;
+    }
 
   /* Choosing an item in Menu.app can leave the application without a key
      window; the menu bar still shows the menu of the window it acted for. */
@@ -846,11 +984,18 @@ static NSData *GBMenuImageData(NSImage *image, CGFloat maxSide)
     }
   if (windowMenu != nil)
     {
-      // Recursively validate ALL items (visible and hidden) before we push
-      // states to Menu.app.  Without this, submenu items retain stale
-      // enabled/state values.
-      [self _recursiveMenuUpdate:windowMenu];
-      windowData = [self _serializeMenuWithIndexPaths:windowMenu];
+      if (states != nil && statesMenu == windowMenu)
+        {
+          windowData = states;
+        }
+      else
+        {
+          // Recursively validate ALL items (visible and hidden) before we push
+          // states to Menu.app.  Without this, submenu items retain stale
+          // enabled/state values.
+          [self _recursiveMenuUpdate:windowMenu];
+          windowData = [self _serializeMenuWithIndexPaths:windowMenu];
+        }
       if (windowData != nil)
         {
           [serverLink updateStates: windowData forWindow: windowId];
@@ -918,8 +1063,12 @@ static NSData *GBMenuImageData(NSImage *image, CGFloat maxSide)
 
 - (void)_pushMenuEnabledStatesIfChanged
 {
-  NSWindow *keyWindow = [NSApp keyWindow];
-  NSNumber *windowId = keyWindow ? [self _windowIdentifierForWindow:keyWindow] : nil;
+  if (awaitingMenuServer)
+    {
+      /* Nobody to send a change to. */
+      return;
+    }
+  NSNumber *windowId = [self _keyWindowIdentifier];
   NSMenu *windowMenu = windowId ? [menuByWindowId objectForKey:windowId] : nil;
   if (windowMenu == nil)
     {
@@ -932,7 +1081,7 @@ static NSData *GBMenuImageData(NSImage *image, CGFloat maxSide)
     {
       return;
     }
-  [self _pushMenuEnabledStates];
+  [self _pushMenuEnabledStatesValidated: states ofMenu: windowMenu];
 }
 
 - (void)_recursiveMenuUpdate:(NSMenu *)menu
@@ -1018,26 +1167,7 @@ static NSData *GBMenuImageData(NSImage *image, CGFloat maxSide)
       return;
     }
 
-  // Rate-limited menu updating (coalesced to avoid messaging freed objects)
-  gPendingMenuWindow = w;
-  if (!gPendingMenuUpdate)
-    {
-      gPendingMenuUpdate = YES;
-      [self performSelector: @selector(gb_sendPendingMenu)
-                 withObject: nil
-                 afterDelay: 0.1];
-    }
-}
-
-- (void) gb_sendPendingMenu
-{
-  gPendingMenuUpdate = NO;
-  NSWindow *win = gPendingMenuWindow;
-  gPendingMenuWindow = nil;
-  if (win)
-    {
-      [self sendMenu: win];
-    }
+  [self _requestPushOfApplicationMenu: NO window: w];
 }
 
 - (void)_performMenuActionFromIPC:(NSDictionary *)info

@@ -70,9 +70,18 @@ void GBTakeDownInAppMenuBar(NSMenu *mainMenu);
   /* The window Menu.app last sent an action for: the one whose menu it
      shows, also while the application has no key window. */
   NSNumber *lastActionWindowId;
+  /* YES from -init until the link to Menu.app connects for the first time.
+     Whatever is pushed until then is dropped by the link, which keeps
+     looking for Menu.app by itself, and everything is pushed when it
+     connects, so until then no menu is validated or serialized at all. */
+  BOOL awaitingMenuServer;
 }
 
 + (GBMenuClient *)sharedClient;
+
+/* How many times a whole menu was validated and serialized for Menu.app
+ * since the process started; for the tests of how pushes are coalesced. */
++ (NSUInteger)fullSerializationCount;
 
 /* YES when Menu.app shows the menu bar (or the environment forces external
  * menus), so the in-app menu bar for the main menu must stay hidden. */

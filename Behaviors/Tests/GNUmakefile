@@ -4,7 +4,7 @@ TEST_TOOL_NAME = t_GBMenuSafeTriangle t_GBMenuWindowFilter t_GBFontSubstitution 
 	t_GBMenuOverflowScale t_GBMenuPIDScanMemory t_GBMenuIndexPath t_GBMenuFirstResponder t_GBWheelLink \
 	t_GBPopoverGeometry t_GBFileListing t_GBTableColumnFill t_GBFilePanelClose t_GBTableSortScroll \
 	t_GBTableNavigation t_GBTextKeys t_GBWindowKeys t_GBScrollerOptionClick \
-	t_GBWindowCascade t_GBMenuBuildLayout t_GBMenuInAppBar t_GBSavePanelDefaults \
+	t_GBWindowCascade t_GBMenuBuildLayout t_GBMenuInAppBar t_GBMenuPushCoalescing t_GBSavePanelDefaults \
 	t_GBMenuProcess t_GBGoToFolder t_GBClickOrdering t_GBPrintPanels t_GBSheetReuse \
 	t_GBAlertSoundOnce t_GBOpenFolder t_GBPopUpClick
 
@@ -31,6 +31,7 @@ t_GBWindowKeys_OBJC_FILES = t_GBWindowKeys.m
 t_GBScrollerOptionClick_OBJC_FILES = t_GBScrollerOptionClick.m
 t_GBWindowCascade_OBJC_FILES = t_GBWindowCascade.m
 t_GBMenuInAppBar_OBJC_FILES = t_GBMenuInAppBar.m
+t_GBMenuPushCoalescing_OBJC_FILES = t_GBMenuPushCoalescing.m
 t_GBSavePanelDefaults_OBJC_FILES = t_GBSavePanelDefaults.m
 t_GBMenuProcess_OBJC_FILES = t_GBMenuProcess.m
 t_GBClickOrdering_OBJC_FILES = t_GBClickOrdering.m
