@@ -175,9 +175,14 @@ void EauRestoreOverriddenMethods(void)
   NSArray *windows = [[app windows] copy];
   NSEnumerator *enumerator = [windows objectEnumerator];
   NSWindow *window;
+  BOOL anyVisible = NO;
 
   while ((window = [enumerator nextObject]) != nil)
     {
+      if ([window isVisible])
+        {
+          anyVisible = YES;
+        }
       [self updateWindow: window];
     }
 
@@ -191,7 +196,17 @@ void EauRestoreOverriddenMethods(void)
    * resizes its item cells, and Eau pads menu items, so every item in a menu
    * bar moves - and a relayout only invalidates the items themselves, leaving
    * the titles of the previous layout standing in the background.  Redrawing
-   * everything once the whole notification has been delivered clears that. */
+   * everything once the whole notification has been delivered clears that.
+   *
+   * Only a window on screen can show a previous layout.  The first
+   * activation while an application starts finds none, and the redisplay
+   * scheduled for it then drew the first window a second time right after it
+   * had opened: a window ordered front after this notification is drawn
+   * completely, with the new theme, by being ordered front. */
+  if (!anyVisible)
+    {
+      return;
+    }
   [NSObject cancelPreviousPerformRequestsWithTarget: self
                                            selector: @selector(redisplayAllWindows)
                                              object: nil];

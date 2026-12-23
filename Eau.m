@@ -132,6 +132,22 @@ NSColor *EauSafeCalibratedRGB(NSColor *c)
   gActiveEauTheme = self;
   EauSetThemeActive(YES);
   [super activate];
+
+  /* Filling the system colour list (-colors below, and the defaults
+     -[NSColor themeDidActivate:] adds) queues one
+     NSColorListDidChangeNotification "as soon as possible", which every
+     NSWindow answers by redrawing itself completely.  That is first delivered
+     when the run loop turns in its default mode - while an application
+     starts, right after its first window has been drawn, so the window was
+     drawn a second time for colours it already had.  [super activate] has
+     just marked every existing window for redisplay with the new colours, so
+     nothing is left for that notification to do. */
+  [[NSNotificationQueue defaultQueue]
+    dequeueNotificationsMatching:
+      [NSNotification notificationWithName: NSColorListDidChangeNotification
+                                    object: [NSColorList colorListNamed: @"System"]]
+                    coalesceMask: NSNotificationCoalescingOnName
+                                    | NSNotificationCoalescingOnSender];
 }
 
 - (void) deactivate

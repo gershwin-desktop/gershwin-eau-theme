@@ -16,12 +16,40 @@
 
 static const void *EauShadowOverlayKey = &EauShadowOverlayKey;
 static const CGFloat kEauShadowReach = 3.0;
+/* Just ahead of the redisplay of the windows in a turn of the run loop, which
+   NSWindow schedules with the order 600000. */
+static const NSUInteger kEauSettleShadowsOrder = 599999;
+
+/* One button's shadow.  touched is whether any of it has been painted into
+   the window, painted whether all of it, as registered, is there or is going
+   to be (a redraw of its place is pending). */
+@interface EauShadowEntry : NSObject
+{
+@public
+  NSRect rect;
+  CGFloat radius;
+  BOOL touched;
+  BOOL painted;
+}
+@end
+
+@implementation EauShadowEntry
+@end
+
+static NSRect EauShadowReach(NSRect body)
+{
+  return NSInsetRect(NSOffsetRect(body, 0, -kEauShadowReach), -1, -1);
+}
 
 @interface EauShadowOverlay : NSView
 {
   NSMapTable *_entries;
+  BOOL _settleScheduled;
+  BOOL _settledOnce;
+  BOOL _paintingUntouchedOnly;
 }
-- (BOOL) registerButton: (NSView *)button rect: (NSRect)rect radius: (CGFloat)radius;
+- (void) registerButton: (NSView *)button rect: (NSRect)rect radius: (CGFloat)radius;
+- (void) cancelSettling;
 @end
 
 @implementation EauShadowOverlay
@@ -46,28 +74,97 @@ static const CGFloat kEauShadowReach = 3.0;
   return nil;
 }
 
-/* Returns whether anything changed, so a button that redraws every frame (the
-   pulsing default button) does not make the overlay repaint every frame. */
-- (BOOL) registerButton: (NSView *)button rect: (NSRect)rect radius: (CGFloat)radius
+/* A button registers while it draws, and nothing is invalidated then: the
+   overlay is the topmost view, so a display pass that covers the shadow's place
+   draws it after the button, in the same pass.  Invalidating at once left
+   that place dirty behind the pass and the window was drawn a second time for
+   a shadow it already showed - the whole window after it opened, since its
+   buttons lie all over it.  What a pass did not paint is settled on the next
+   turn of the run loop, ahead of the windows' own redisplay there, so a
+   shadow that does need a redraw gets it in the turn it always did.  A button
+   that redraws every frame (the pulsing default button) registers nothing new
+   and schedules nothing. */
+- (void) registerButton: (NSView *)button rect: (NSRect)rect radius: (CGFloat)radius
 {
-  NSValue *entry = [NSValue valueWithRect: NSMakeRect(rect.origin.x, rect.origin.y,
-                                                      rect.size.width, rect.size.height)];
-  NSDictionary *old = [_entries objectForKey: button];
-  NSValue *oldRect = [old objectForKey: @"rect"];
-  NSNumber *oldRadius = [old objectForKey: @"radius"];
+  EauShadowEntry *entry = [_entries objectForKey: button];
 
-  if (oldRect != nil && NSEqualRects([oldRect rectValue], rect)
-      && [oldRadius doubleValue] == radius)
+  if (entry != nil && NSEqualRects(entry->rect, rect) && entry->radius == radius)
     {
-      return NO;
+      return;
     }
-  [_entries setObject: @{ @"rect": entry, @"radius": @(radius) } forKey: button];
-  return YES;
+  if (entry == nil)
+    {
+      entry = [[EauShadowEntry alloc] init];
+      [_entries setObject: entry forKey: button];
+    }
+  entry->rect = rect;
+  entry->radius = radius;
+  entry->painted = NO;
+
+  if (!_settleScheduled)
+    {
+      _settleScheduled = YES;
+      [[NSRunLoop currentRunLoop]
+        performSelector: @selector(settleShadows)
+                 target: self
+               argument: nil
+                  order: kEauSettleShadowsOrder
+                  modes: [NSArray arrayWithObjects: NSDefaultRunLoopMode,
+                    NSModalPanelRunLoopMode, NSEventTrackingRunLoopMode, nil]];
+    }
+}
+
+- (void) cancelSettling
+{
+  [[NSRunLoop currentRunLoop] cancelPerformSelector: @selector(settleShadows)
+                                             target: self
+                                           argument: nil];
+  _settleScheduled = NO;
+}
+
+- (void) settleShadows
+{
+  NSView *content = [self superview];
+
+  _settleScheduled = NO;
+  if (content == nil)
+    {
+      return;
+    }
+
+  /* The overlay is attached while the first button of a window draws, when
+     the pass under way has already chosen the views it draws, so that pass
+     shows no shadow at all.  A shadow of which nothing is in the window yet
+     lies over pixels that pass has just drawn: painting it alone, on top of
+     them, gives the pixels a second pass over the whole window would, without
+     drawing the window again.  Only this once, while the overlay is new and
+     nothing it painted can have been left behind anywhere, and not when a
+     view lies over the overlay (the focus ring): the shadows belong under
+     it. */
+  if (!_settledOnce && [[content subviews] lastObject] == self)
+    {
+      _paintingUntouchedOnly = YES;
+      [self displayRectIgnoringOpacity: [self bounds]];
+      _paintingUntouchedOnly = NO;
+    }
+  _settledOnce = YES;
+
+  for (NSView *button in NSAllMapTableKeys(_entries))
+    {
+      EauShadowEntry *entry = [_entries objectForKey: button];
+
+      if (!entry->painted)
+        {
+          entry->painted = YES;
+          [self setNeedsDisplayInRect: NSInsetRect(EauShadowReach(entry->rect), -2, -2)];
+        }
+    }
 }
 
 - (void) drawRect: (NSRect)dirtyRect
 {
   NSArray *buttons = NSAllMapTableKeys(_entries);
+  BOOL inWindow = ([NSGraphicsContext currentContext] == [[self window] graphicsContext]);
 
   for (NSView *button in buttons)
     {
@@ -76,14 +173,24 @@ static const CGFloat kEauShadowReach = 3.0;
           [_entries removeObjectForKey: button];
           continue;
         }
-      NSDictionary *entry = [_entries objectForKey: button];
-      NSRect body = [[entry objectForKey: @"rect"] rectValue];
-      CGFloat radius = [[entry objectForKey: @"radius"] doubleValue];
-      NSRect reach = NSInsetRect(NSOffsetRect(body, 0, -kEauShadowReach), -1, -1);
+      EauShadowEntry *entry = [_entries objectForKey: button];
+      NSRect body = entry->rect;
+      CGFloat radius = entry->radius;
+      NSRect reach = EauShadowReach(body);
 
-      if (!NSIntersectsRect(reach, dirtyRect))
+      if (!NSIntersectsRect(reach, dirtyRect) || (_paintingUntouchedOnly && entry->touched))
         {
           continue;
+        }
+      if (inWindow)
+        {
+          entry->touched = YES;
+          /* Painted in part only, the rest still needs its redraw.  What
+             lies outside the overlay never shows. */
+          if (NSContainsRect(dirtyRect, NSIntersectionRect(reach, [self visibleRect])))
+            {
+              entry->painted = YES;
+            }
         }
 
       /* Everything but the button's own face. */
@@ -138,8 +245,13 @@ void EauRegisterButtonShadow(NSView *button, NSRect frameInButton, CGFloat radiu
   EauShadowOverlay *overlay = EauShadowOverlayForWindow(window);
   if ([overlay superview] != content)
     {
-      [overlay setFrame: [content bounds]];
+      /* A view is marked for display over its whole frame when it is added.
+         Added empty and sized afterwards, the overlay leaves the content view
+         as it is: this runs while the window draws, and what it dirtied here
+         was the whole window, drawn again right after the pass. */
+      [overlay setFrame: NSZeroRect];
       [content addSubview: overlay];
+      [overlay setFrame: [content bounds]];
       EauRaiseFocusOverlayInWindow(window);
     }
   else if (!NSEqualRects([overlay frame], [content bounds]))
@@ -147,12 +259,9 @@ void EauRegisterButtonShadow(NSView *button, NSRect frameInButton, CGFloat radiu
       [overlay setFrame: [content bounds]];
     }
 
-  NSRect rect = [button convertRect: frameInButton toView: overlay];
-  if ([overlay registerButton: button rect: rect radius: radius])
-    {
-      [overlay setNeedsDisplayInRect:
-        NSInsetRect(NSOffsetRect(rect, 0, -kEauShadowReach), -3, -3)];
-    }
+  [overlay registerButton: button
+                     rect: [button convertRect: frameInButton toView: overlay]
+                   radius: radius];
 }
 
 /* Take the overlay out of a window when another theme takes over. */
@@ -164,6 +273,7 @@ void EauRemoveShadowOverlayFromWindow(NSWindow *window)
     {
       return;
     }
+  [overlay cancelSettling];
   [overlay removeFromSuperview];
   objc_setAssociatedObject(window, EauShadowOverlayKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
