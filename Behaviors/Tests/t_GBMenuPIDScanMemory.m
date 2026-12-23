@@ -13,8 +13,8 @@
  * to copy the whole Unicode digit bitmap (139 KB) once per /proc entry,
  * which kept about 40 MB in the window manager and in Workspace.
  *
- * Headless.  On a system without /proc the scan does nothing and the test
- * passes trivially.
+ * Headless.  The scan is plain C now (/proc on Linux, sysctl on the BSDs)
+ * and autoreleases nothing; this keeps it that way.
  */
 #import <Foundation/Foundation.h>
 #import <sys/resource.h>

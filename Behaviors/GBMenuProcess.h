@@ -13,4 +13,9 @@
    registered, so no application may put up its own bar meanwhile. */
 + (BOOL)isRunning;
 
+/* The same question for any name, so a test can ask for one nobody has.
+   The kernel keeps only the first 15 bytes of a name (Linux); a longer one
+   is never found. */
++ (BOOL)runsWithName:(NSString *)name;
+
 @end
