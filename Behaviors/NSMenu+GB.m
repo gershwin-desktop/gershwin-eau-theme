@@ -447,12 +447,41 @@ static void s_gb_menuPanelOrderFrontRegardless(id self, SEL _cmd)
 
 static BOOL (*s_orig_trackWithEvent)(id, SEL, id) = NULL;
 
+@interface NSMenu (GBPopUpOwner)
+- (BOOL) _ownedByPopUp;
+@end
+
+/* Whether the next release of the button chooses an item.  The click that
+ * opens a popup or a context menu ends with a release that the tracking loop
+ * ignores: it keeps the menu open, so that a second click can choose.  As in
+ * -[NSMenuView _trackWithEvent:startingMenuView:finishOnMouseUp:] this is over
+ * once the pointer was on another item, or the button was released once. */
+static BOOL _gb_releaseChooses = YES;
+static NSInteger _gb_openingIndex = -1;
+
+static NSInteger _gb_indexUnderPointer(NSMenuView *view)
+{
+  NSPoint p = [[view window] convertScreenToBase: [NSEvent mouseLocation]];
+  return [view indexOfItemAtPoint: [view convertPoint: p fromView: nil]];
+}
+
+static BOOL _gb_ignoresFirstRelease(NSMenuView *view)
+{
+  NSMenu *menu = [view menu];
+  return [menu isTransient]
+    || ([menu _ownedByPopUp]
+        && (NSInterfaceStyleForKey(@"NSMenuInterfaceStyle", view) == NSMacintoshInterfaceStyle
+            || [[GSTheme theme] doesProcessEventsForPopUpMenu]));
+}
+
 static BOOL s_gb_trackWithEvent(id self, SEL _cmd, NSEvent *event)
 {
   /* A menu opened by the chosen item's action tracks the real pointer. */
   _gb_chosenPointerPinned = NO;
   _gb_activeTrackingCount++;
   _gb_trackedMenuView = (NSMenuView *)self;
+  _gb_releaseChooses = !_gb_ignoresFirstRelease(_gb_trackedMenuView);
+  _gb_openingIndex = _gb_indexUnderPointer(_gb_trackedMenuView);
   BOOL result = NO;
   @try
     {
@@ -655,12 +684,24 @@ static NSEvent* s_gb_nextEventMatchingMask(id self, SEL _cmd, NSUInteger mask, N
             }
         }
 
+      /* The tracking loop looks where the pointer is at each periodic event. */
+      if ([event type] == NSPeriodic && !_gb_releaseChooses && _gb_trackedMenuView)
+        {
+          _gb_releaseChooses =
+            _gb_indexUnderPointer(_gb_trackedMenuView) != _gb_openingIndex;
+        }
+
       /* The release that chooses an item: the tracking loop closes the menu
          as soon as it gets it, so the item blinks now.  Only when the
          pointer is on the highlighted item of the deepest open menu; a
          release on the bar or outside chooses nothing. */
       if (dequeue && ([event type] == NSLeftMouseUp || [event type] == NSRightMouseUp)
-          && _gb_trackedMenuView)
+          && !_gb_releaseChooses)
+        {
+          _gb_releaseChooses = YES;
+        }
+      else if (dequeue && ([event type] == NSLeftMouseUp || [event type] == NSRightMouseUp)
+               && _gb_trackedMenuView)
         {
           NSMenuView *target = _gb_deepestOpenMenuView();
           NSWindow *w = [target window];

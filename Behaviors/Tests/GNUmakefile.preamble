@@ -134,3 +134,7 @@ t_GBSheetReuse_TOOL_LIBS += -lgnustep-gui -lgnustep-base -lX11
 # Counts the alert sound of every kind of alert, with the built bundle and
 # the Eau theme built next to it.
 t_GBAlertSoundOnce_TOOL_LIBS += -lgnustep-gui -lgnustep-base -lobjc
+
+# Clicks a popup under the built bundle, like the file panel test; the
+# pointer is moved through Xlib.
+t_GBPopUpClick_TOOL_LIBS += -lgnustep-gui -lgnustep-base -lX11
