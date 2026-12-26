@@ -13,7 +13,21 @@
  * panel, which is exactly what we want to call. */
 @interface NSAlert (GBPrivate)
 - (void)_setupPanel;
+- (void)_setupPanelUnlessLaidOut;
 @end
+
+/* Whether -layout made the alert's panel and it has not been run yet
+ * (libs-gui's private _laid_out flag).  Such a panel is run as it is, with
+ * the changes the caller made after -layout, instead of a new one. */
+static BOOL GBAlertIsLaidOut(NSAlert *alert)
+{
+  Ivar ivar = class_getInstanceVariable([alert class], "_laid_out");
+
+  if (ivar == NULL) {
+    return NO;
+  }
+  return *(BOOL *)((char *)(__bridge void *)alert + ivar_getOffset(ivar));
+}
 
 static char GBAlertRetiredPanelKey;
 
@@ -86,8 +100,15 @@ static char GBAlertRetiredPanelKey;
     [NSObject cancelPreviousPerformRequestsWithTarget:self
                                              selector:@selector(gb_cleanupPanel)
                                                object:nil];
-    [self gb_cleanupPanel];
-    [self _setupPanel];
+    if (!GBAlertIsLaidOut(self)) {
+      [self gb_cleanupPanel];
+    }
+    if ([self respondsToSelector:@selector(_setupPanelUnlessLaidOut)]) {
+      [self _setupPanelUnlessLaidOut];
+    }
+    else {
+      [self _setupPanel];
+    }
 
     NSWindow *window = nil;
     @try {
