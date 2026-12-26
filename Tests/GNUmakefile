@@ -9,7 +9,7 @@ TEST_TOOL_NAME = t_AlertPanelScrolling t_ButtonSpaceKey \
 	t_RestartableTimer t_EauMetricsChecker t_EauShowcaseSectionRegistry \
 	t_EauDrawerGeometry t_ButtonHover t_GrowBoxUnparentedView \
 	t_EauDecorationScale t_SegmentInsetGlyph t_ToolbarGradient \
-	t_TexturedButtonCorners t_AlertPanelTightButton \
+	t_TexturedButtonCorners t_AlertPanelTightButton t_AlertPanelAccessory \
 	t_InactiveToolbarControls t_SegmentFillsControl \
 	t_SegmentTypingAttributesFreed t_DockProgressSet t_MenuShiftShortcut \
 	t_PathControl \
@@ -25,6 +25,7 @@ t_ProgressStripes_OBJC_FILES = t_ProgressStripes.m
 t_AlertPanelButtonRow_OBJC_FILES = t_AlertPanelButtonRow.m
 t_AlertPanelButtonFont_OBJC_FILES = t_AlertPanelButtonFont.m
 t_AlertPanelTightButton_OBJC_FILES = t_AlertPanelTightButton.m
+t_AlertPanelAccessory_OBJC_FILES = t_AlertPanelAccessory.m
 t_SliderDisabled_OBJC_FILES = t_SliderDisabled.m
 t_RestartableTimer_OBJC_FILES = t_RestartableTimer.m
 t_EauMetricsChecker_OBJC_FILES = t_EauMetricsChecker.m

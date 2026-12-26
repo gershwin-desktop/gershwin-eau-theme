@@ -41,6 +41,9 @@
                  alt: (NSString *)alternateButton
                other: (NSString *)otherButton;
 - (void) setButtons: (NSArray *)buttons;
+/* The accessory view and the suppression checkbox of an NSAlert, nil for
+ * none.  The panel shows these views themselves, so they stay the alert's. */
+- (void) setAccessoryView: (NSView *)view suppressionButton: (NSButton *)button;
 - (void) sizePanelToFit;
 - (void) buttonAction: (id)sender;
 - (NSInteger) result;

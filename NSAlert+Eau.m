@@ -20,8 +20,8 @@ static void setControl(NSView *content, id control, NSString *title);
 static void setButton(NSView *content, NSButton *control, NSButton *templateBtn);
 static void setKeyEquivalent(NSButton *button);
 static NSScrollView *makeScrollViewWithRect(NSRect rect);
-static void rowButtonWidths(NSButton *__strong const buttons[3], CGFloat equalWidth,
-                            CGFloat widths[3]);
+static void rowButtonWidths(NSArray *buttons, CGFloat equalWidth, CGFloat *widths);
+static void eau_addKeyViews(NSView *view, NSMutableArray *views);
 
 /* Answered by GershwinBehaviors.bundle (GBAutoSheet.m) when present: a
  * synchronous alert about a window becomes a sheet on it, and must then not
@@ -42,6 +42,15 @@ static BOOL EauAlertWillRunAsSheet(NSWindow *panel)
 @interface EauAlertPanel (Swizzles)
 - (id)eau_initWithoutGModel;
 - (id)eau_initWithoutGModelHelper __attribute__((objc_method_family(init)));
+- (NSArray *)eau_rowButtons;
+@end
+
+/* NSAlert's accessory view and suppression checkbox (libs-gui with the
+ * alert-accessory-suppression patch); looked up at run time. */
+@interface NSAlert (EauAccessory)
+- (NSView *)accessoryView;
+- (BOOL)showsSuppressionButton;
+- (NSButton *)suppressionButton;
 @end
 
 #pragma mark - EauAlertPanel Implementation
@@ -54,6 +63,14 @@ static const void *kEAUAlertWindowRetainKey = &kEAUAlertWindowRetainKey;
 // How often the panel was laid out again because the window manager's
 // decoration turned out to differ from the one it was laid out with.
 static const void *kEAUAlertRelayoutCountKey = &kEAUAlertRelayoutCountKey;
+// The fourth and later buttons of an NSAlert, its accessory view and its
+// suppression checkbox.  Associated objects rather than ivars: the ivar
+// layout has to stay the one GSAlertPanel instances are morphed from.
+static const void *kEAUAlertMoreButtonsKey = &kEAUAlertMoreButtonsKey;
+static const void *kEAUAlertAccessoryKey = &kEAUAlertAccessoryKey;
+static const void *kEAUAlertSuppressionKey = &kEAUAlertSuppressionKey;
+// Where the last layout put the accessory view.
+static const void *kEAUAlertAccessoryPlacedKey = &kEAUAlertAccessoryPlacedKey;
 // Upper bound for such re-layouts, so a window manager that insists on its
 // own size cannot make the panel and the window manager resize each other.
 static const NSUInteger kEAUAlertMaxRelayouts = 3;
@@ -419,10 +436,18 @@ static void eauSnapScrollTextToDevicePixels(NSScrollView *scroll,
     NSSize wsize = {0.0, 0.0};
     NSScreen *screen;
     NSView *content;
-    NSButton *buttons[3];
+    NSArray *buttons = [self eau_rowButtons];
+    NSButton *check = objc_getAssociatedObject(self, kEAUAlertSuppressionKey);
+    NSView *accessory = objc_getAssociatedObject(self, kEAUAlertAccessoryKey);
+    BOOL hasCheck = useControl(check);
+    BOOL hasAccessory = useControl(accessory);
+    NSSize csize = NSZeroSize;
+    NSSize asize = hasAccessory ? [accessory frame].size : NSZeroSize;
+    float rowHeight = 0.0;
+    float checkRowHeight = 0.0;  // the checkbox on a row of its own
     float position = 0.0;
-    int numberOfButtons;
-    int i;
+    NSUInteger numberOfButtons = [buttons count];
+    NSUInteger i;
     BOOL needsScroll;
     BOOL couldNeedScroll;
     NSUInteger mask = [self styleMask];
@@ -444,24 +469,22 @@ static void eauSnapScrollTextToDevicePixels(NSScrollView *scroll,
     // Count buttons and calculate button area size
     bsize.width = METRICS_BUTTON_MIN_WIDTH;
     bsize.height = METRICS_BUTTON_HEIGHT;
-    buttons[0] = defButton;
-    buttons[1] = altButton;
-    buttons[2] = othButton;
-    numberOfButtons = 0;
-    
-    for (i = 0; i < 3; i++)
+    for (i = 0; i < numberOfButtons; i++)
     {
-        if (useControl(buttons[i]))
-        {
-            /* The fitted size, not the frame: a layout pass before this one
-               may have widened a button with a long title. */
-            NSSize fitted = [[buttons[i] cell] cellSize];
-            if (bsize.width < fitted.width)
-                bsize.width = fitted.width;
-            if (bsize.height < fitted.height)
-                bsize.height = fitted.height;
-            numberOfButtons++;
-        }
+        /* The fitted size, not the frame: a layout pass before this one
+           may have widened a button with a long title. */
+        NSSize fitted = [[[buttons objectAtIndex: i] cell] cellSize];
+        if (bsize.width < fitted.width)
+            bsize.width = fitted.width;
+        if (bsize.height < fitted.height)
+            bsize.height = fitted.height;
+    }
+    if (numberOfButtons > 0)
+        rowHeight = bsize.height;
+    if (hasCheck)
+    {
+        [check sizeToFit];
+        csize = [check frame].size;
     }
     
     /* Every button is drawn as wide as the widest one, so the row only fits if
@@ -475,6 +498,33 @@ static void eauSnapScrollTextToDevicePixels(NSScrollView *scroll,
         buttonRowWidth = ceil(2 * METRICS_CONTENT_SIDE_MARGIN
             + numberOfButtons * bsize.width
             + (numberOfButtons - 1) * METRICS_BUTTON_VERT_INTERSPACE);
+    }
+    /* The accessory view keeps its size, under the text. */
+    if (hasAccessory)
+        buttonRowWidth = MAX(buttonRowWidth,
+            ceil(METRICS_TEXT_LEFT + asize.width + METRICS_CONTENT_SIDE_MARGIN));
+    /* The suppression checkbox goes on the button row, under the text and
+       left of the buttons, two button gaps away from them, where the panel
+       is that wide anyway; otherwise on a row of its own above them rather
+       than widen the panel. */
+    if (hasCheck)
+    {
+        CGFloat beside = ceil(METRICS_TEXT_LEFT + csize.width
+            + (numberOfButtons > 0
+               ? buttonRowWidth - METRICS_CONTENT_SIDE_MARGIN
+                 + 2 * METRICS_BUTTON_HORIZ_INTERSPACE
+               : METRICS_CONTENT_SIDE_MARGIN));
+        if (numberOfButtons == 0 || beside <= MAX(buttonRowWidth, METRICS_ALERT_MIN_WIDTH))
+        {
+            buttonRowWidth = MAX(buttonRowWidth, beside);
+            rowHeight = MAX(rowHeight, csize.height);
+        }
+        else
+        {
+            checkRowHeight = csize.height + METRICS_BUTTON_VERT_INTERSPACE;
+            buttonRowWidth = MAX(buttonRowWidth,
+                ceil(METRICS_TEXT_LEFT + csize.width + METRICS_CONTENT_SIDE_MARGIN));
+        }
     }
 
     // Start with minimum width, widened to whatever the buttons need
@@ -518,18 +568,22 @@ static void eauSnapScrollTextToDevicePixels(NSScrollView *scroll,
     {
         textContentHeight += METRICS_TITLE_MESSAGE_GAP + messageHeight;
     }
+    if (hasAccessory)
+    {
+        textContentHeight += METRICS_TITLE_MESSAGE_GAP + asize.height;
+    }
     textContentHeight += METRICS_CONTENT_BOTTOM_MARGIN;
     
-    if (numberOfButtons > 0)
+    if (rowHeight > 0)
     {
-        textContentHeight += bsize.height + METRICS_CONTENT_BOTTOM_MARGIN;
+        textContentHeight += rowHeight + checkRowHeight + METRICS_CONTENT_BOTTOM_MARGIN;
     }
     
     // Ensure icon has enough space (icon height + margins)
     float iconContentHeight = METRICS_ICON_TOP + METRICS_ICON_SIDE + METRICS_CONTENT_BOTTOM_MARGIN;
-    if (numberOfButtons > 0)
+    if (rowHeight > 0)
     {
-        iconContentHeight += bsize.height + METRICS_CONTENT_BOTTOM_MARGIN;
+        iconContentHeight += rowHeight + checkRowHeight + METRICS_CONTENT_BOTTOM_MARGIN;
     }
     
     wsize.height = (textContentHeight > iconContentHeight) ? textContentHeight : iconContentHeight;
@@ -582,28 +636,38 @@ static void eauSnapScrollTextToDevicePixels(NSScrollView *scroll,
     // Place buttons at bottom right
     if (numberOfButtons > 0)
     {
-        CGFloat widths[3];
+        CGFloat widths[numberOfButtons];
 
         rowButtonWidths(buttons, bsize.width, widths);
         position = bounds.origin.x + bounds.size.width - METRICS_CONTENT_SIDE_MARGIN;
-        for (i = 0; i < 3; i++)
+        for (i = 0; i < numberOfButtons; i++)
         {
-            if (useControl(buttons[i]))
-            {
-                NSRect rect;
-                position -= widths[i];
-                rect.origin.x = position;
-                rect.origin.y = bounds.origin.y + METRICS_CONTENT_BOTTOM_MARGIN;
-                rect.size.width = widths[i];
-                rect.size.height = bsize.height;
-                [buttons[i] setFrame: rect];
-                position -= METRICS_BUTTON_VERT_INTERSPACE;
-            }
+            NSRect rect;
+            position -= widths[i];
+            rect.origin.x = position;
+            rect.origin.y = bounds.origin.y + METRICS_CONTENT_BOTTOM_MARGIN
+                + floor((rowHeight - bsize.height) / 2);
+            rect.size.width = widths[i];
+            rect.size.height = bsize.height;
+            [[buttons objectAtIndex: i] setFrame: rect];
+            position -= METRICS_BUTTON_VERT_INTERSPACE;
         }
+    }
+    if (hasCheck)
+    {
+        CGFloat y = checkRowHeight > 0
+            ? rowHeight + METRICS_BUTTON_VERT_INTERSPACE
+            : floor((rowHeight - csize.height) / 2);
+        [check setFrame: NSMakeRect(METRICS_TEXT_LEFT,
+            bounds.origin.y + METRICS_CONTENT_BOTTOM_MARGIN + y,
+            csize.width, csize.height)];
     }
     
     // Calculate vertical positions for title and message
-    float buttonAreaHeight = (numberOfButtons > 0) ? (METRICS_CONTENT_BOTTOM_MARGIN + bsize.height) : 0;
+    float buttonAreaHeight = (rowHeight > 0)
+        ? (METRICS_CONTENT_BOTTOM_MARGIN + rowHeight + checkRowHeight) : 0;
+    /* A scrolled message takes the space left above the accessory view. */
+    float accessoryAreaHeight = hasAccessory ? asize.height + METRICS_TITLE_MESSAGE_GAP : 0;
     
     // Place title at top, left-aligned with TextLeft
     float currentY = bounds.size.height - METRICS_CONTENT_TOP_MARGIN;
@@ -628,7 +692,8 @@ static void eauSnapScrollTextToDevicePixels(NSScrollView *scroll,
             float width;
             
             srect.origin.x = METRICS_TEXT_LEFT;
-            srect.origin.y = buttonAreaHeight + METRICS_CONTENT_BOTTOM_MARGIN;
+            srect.origin.y = buttonAreaHeight + METRICS_CONTENT_BOTTOM_MARGIN
+                + accessoryAreaHeight;
             srect.size.width = bounds.size.width - METRICS_TEXT_LEFT - METRICS_CONTENT_SIDE_MARGIN;
             srect.size.height = currentY - METRICS_TITLE_MESSAGE_GAP - srect.origin.y;
             [scroll setFrame: srect];
@@ -675,6 +740,26 @@ static void eauSnapScrollTextToDevicePixels(NSScrollView *scroll,
     else if (useControl(scroll))
     {
         [scroll removeFromSuperview];
+    }
+
+    /* The accessory view follows the text, or sits at the bottom of the
+       space a scrolled message leaves.  An accessory view the caller moved
+       after -[NSAlert layout] stays where it was put: the panel is laid
+       out again before it is shown. */
+    NSValue *placed = objc_getAssociatedObject(self, kEAUAlertAccessoryPlacedKey);
+    if (hasAccessory && (placed == nil || NSEqualRects([placed rectValue], [accessory frame])))
+    {
+        NSRect arect;
+        arect.size = asize;
+        arect.origin.x = METRICS_TEXT_LEFT;
+        if (needsScroll)
+            arect.origin.y = buttonAreaHeight + METRICS_CONTENT_BOTTOM_MARGIN;
+        else
+            arect.origin.y = currentY - METRICS_TITLE_MESSAGE_GAP - asize.height;
+        [accessory setFrame: arect];
+        objc_setAssociatedObject(self, kEAUAlertAccessoryPlacedKey,
+                                 [NSValue valueWithRect: arect],
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     
     isGreen = NO;
@@ -1345,6 +1430,28 @@ static const void *kEAUUserInfoKey = &kEAUUserInfoKey;
     setButton(content, altButton, count > 1 ? [buttons objectAtIndex: 1] : nil);
     // NSLog(@"Eau: Setting button 2");
     setButton(content, othButton, count > 2 ? [buttons objectAtIndex: 2] : nil);
+
+    /* An NSAlert may have any number of buttons; the ones after the third
+       are shown by buttons of the same kind, kept beside the ivars. */
+    NSMutableArray *more = objc_getAssociatedObject(self, kEAUAlertMoreButtonsKey);
+    [more makeObjectsPerformSelector: @selector(removeFromSuperview)];
+    more = nil;
+    if (count > 3)
+    {
+        more = [NSMutableArray arrayWithCapacity: count - 3];
+        for (NSUInteger i = 3; i < count; i++)
+        {
+            NSButton *button = [self _makeButtonWithRect: NSZeroRect
+                                                     tag: NSAlertFirstButtonReturn + i];
+            setButton(content, button, [buttons objectAtIndex: i]);
+            [more addObject: button];
+#if !__has_feature(objc_arc)
+            [button release];
+#endif
+        }
+    }
+    objc_setAssociatedObject(self, kEAUAlertMoreButtonsKey, more,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     
     // NSLog(@"Eau: Setting up first responder");
     if (useControl(defButton))
@@ -1373,6 +1480,36 @@ static const void *kEAUUserInfoKey = &kEAUUserInfoKey;
         [defButton setPreviousKeyView: nil];
         [defButton setNextKeyView: nil];
     }
+    /* With more buttons Tab goes through all of them, left to right. */
+    if (count > 3)
+    {
+        NSArray *row = [self eau_rowButtons];
+        for (NSUInteger i = [row count] - 1; i > 0; i--)
+            [[row objectAtIndex: i] setNextKeyView: [row objectAtIndex: i - 1]];
+        [defButton setNextKeyView: [row lastObject]];
+    }
+    /* After the first button, Tab goes to the controls of the accessory
+       view and to the checkbox, then on to the other buttons. */
+    if (count > 0)
+    {
+        NSMutableArray *views = [NSMutableArray array];
+        NSView *after = [defButton nextKeyView];
+        NSView *last = defButton;
+        NSView *accessory = objc_getAssociatedObject(self, kEAUAlertAccessoryKey);
+        NSButton *check = objc_getAssociatedObject(self, kEAUAlertSuppressionKey);
+
+        if (accessory != nil)
+            eau_addKeyViews(accessory, views);
+        if (check != nil)
+            [views addObject: check];
+        for (NSView *view in views)
+        {
+            [last setNextKeyView: view];
+            last = view;
+        }
+        if (last != defButton)
+            [last setNextKeyView: after != nil ? after : (NSView *)defButton];
+    }
     
     // NSLog(@"Eau: Calling sizePanelToFit from setButtons");
     [self sizePanelToFit];
@@ -1388,9 +1525,67 @@ static const void *kEAUUserInfoKey = &kEAUUserInfoKey;
     }
 }
 
+/* The buttons shown in the row, in the order of the alert's buttons: the
+   first one is rightmost. */
+- (NSArray *) eau_rowButtons
+{
+    NSMutableArray *row = [NSMutableArray arrayWithCapacity: 3];
+
+    if (useControl(defButton))
+        [row addObject: defButton];
+    if (useControl(altButton))
+        [row addObject: altButton];
+    if (useControl(othButton))
+        [row addObject: othButton];
+    for (NSButton *button in objc_getAssociatedObject(self, kEAUAlertMoreButtonsKey))
+    {
+        if (useControl(button))
+            [row addObject: button];
+    }
+    return row;
+}
+
+- (void) setAccessoryView: (NSView *)view suppressionButton: (NSButton *)button
+{
+    NSView *content = [self contentView];
+    NSView *oldView = objc_getAssociatedObject(self, kEAUAlertAccessoryKey);
+    NSButton *oldButton = objc_getAssociatedObject(self, kEAUAlertSuppressionKey);
+
+    if (oldView != view)
+        [oldView removeFromSuperview];
+    if (oldButton != button)
+        [oldButton removeFromSuperview];
+    objc_setAssociatedObject(self, kEAUAlertAccessoryKey, view,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(self, kEAUAlertAccessoryPlacedKey, nil,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(self, kEAUAlertSuppressionKey, button,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (view != nil && [view superview] != content)
+        [content addSubview: view];
+    if (button != nil && [button superview] != content)
+    {
+        [button setFont: METRICS_FONT_SYSTEM_REGULAR_11];
+        [content addSubview: button];
+    }
+}
+
 @end
 
 #pragma mark - Helper Functions
+
+/* Adds the views in view that take the keyboard, in the order of the
+   subviews, to views. */
+static void eau_addKeyViews(NSView *view, NSMutableArray *views)
+{
+    if ([view acceptsFirstResponder])
+    {
+        [views addObject: view];
+        return;
+    }
+    for (NSView *sub in [view subviews])
+        eau_addKeyViews(sub, views);
+}
 
 /* The width of each button of the row: all as wide as the widest one,
    unless a title would come closer than METRICS_BUTTON_TITLE_MIN_MARGIN to
@@ -1398,43 +1593,43 @@ static const void *kEAUUserInfoKey = &kEAUUserInfoKey;
    short titles give up width for it, the shortest title first, none below
    the standard minimum width or its own title's margins. The row keeps its
    width, so the panel keeps its size. */
-static void rowButtonWidths(NSButton *__strong const buttons[3], CGFloat equalWidth,
-                            CGFloat widths[3])
+static void rowButtonWidths(NSArray *buttons, CGFloat equalWidth, CGFloat *widths)
 {
-    CGFloat needed[3] = {0.0, 0.0, 0.0};
-    CGFloat spare[3] = {0.0, 0.0, 0.0};
+    NSUInteger n = [buttons count];
+    CGFloat needed[n];
+    CGFloat spare[n];
     CGFloat totalNeeded = 0.0;
     CGFloat given = 0.0;
     CGFloat left;
-    int i;
+    NSUInteger i;
 
-    for (i = 0; i < 3; i++)
+    for (i = 0; i < n; i++)
     {
-        widths[i] = equalWidth;
-        if (useControl(buttons[i]))
-        {
-            CGFloat comfortable = ceil([[buttons[i] font] widthOfString: [buttons[i] title]]
-                                       + 2 * METRICS_BUTTON_TITLE_MIN_MARGIN);
+        NSButton *button = [buttons objectAtIndex: i];
+        CGFloat comfortable = ceil([[button font] widthOfString: [button title]]
+                                   + 2 * METRICS_BUTTON_TITLE_MIN_MARGIN);
 
-            if (comfortable > equalWidth)
-            {
-                needed[i] = comfortable - equalWidth;
-                totalNeeded += needed[i];
-            }
-            else
-            {
-                spare[i] = equalWidth - MAX(comfortable, METRICS_BUTTON_MIN_WIDTH);
-            }
+        widths[i] = equalWidth;
+        needed[i] = 0.0;
+        spare[i] = 0.0;
+        if (comfortable > equalWidth)
+        {
+            needed[i] = comfortable - equalWidth;
+            totalNeeded += needed[i];
+        }
+        else
+        {
+            spare[i] = equalWidth - MAX(comfortable, METRICS_BUTTON_MIN_WIDTH);
         }
     }
 
     left = totalNeeded;
     while (left > 0.0)
     {
-        int donor = -1;
+        NSInteger donor = -1;
         CGFloat take;
 
-        for (i = 0; i < 3; i++)
+        for (i = 0; i < n; i++)
         {
             if (spare[i] > 0.0 && (donor < 0 || spare[i] > spare[donor]))
             {
@@ -1457,9 +1652,9 @@ static void rowButtonWidths(NSButton *__strong const buttons[3], CGFloat equalWi
     if (given > 0.0)
     {
         CGFloat shared = 0.0;
-        int first = -1;
+        NSInteger first = -1;
 
-        for (i = 0; i < 3; i++)
+        for (i = 0; i < n; i++)
         {
             if (needed[i] > 0.0)
             {
@@ -1772,6 +1967,12 @@ static void setKeyEquivalent(NSButton *button)
             buttons = [self buttons];
         }
         
+        if ([self respondsToSelector: @selector(accessoryView)])
+        {
+            [panel setAccessoryView: [self accessoryView]
+                  suppressionButton: [self showsSuppressionButton]
+                                     ? [self suppressionButton] : nil];
+        }
         // NSLog(@"Eau: Setting %lu buttons on panel", (unsigned long)[buttons count]);
         [panel setButtons: buttons];
         // NSLog(@"Eau: setButtons completed");
