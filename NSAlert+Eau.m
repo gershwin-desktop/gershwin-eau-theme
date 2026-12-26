@@ -804,20 +804,27 @@ static void eauSnapScrollTextToDevicePixels(NSScrollView *scroll,
 
     // NSLog(@"Eau: buttonAction will stop modal with result: %ld", result);
 
-    // Defer stopping the modal to the next run loop iteration.
-    // We use performSelector with specific modes because dispatch_async to the
-    // main queue may not execute while the run loop is in NSModalPanelRunLoopMode.
+    // Defer stopping the modal to the next run loop pass, after the event
+    // that led here has been handled.  A run loop performer, not a timer: the
+    // run loop fires only one due timer per pass, so with other timers due (a
+    // busy application, a loaded computer) a timer could be left for the pass
+    // in which the modal loop waits for its next event without a time limit,
+    // and the alert stayed up after the click.  Performers all run at the
+    // start of the very next pass, which the modal session makes while it
+    // still looks at its state.
     // NSEventTrackingRunLoopMode must be included: only the scrolled variant
     // has a live scroller, and a stop requested while its thumb is being
     // dragged would otherwise wait until that tracking loop ends - which, in
     // an app that hangs mid-drag, is forever, leaving the dialog uncloseable.
-    [self performSelector: @selector(_stopModalDeferred)
-               withObject: nil
-               afterDelay: 0.0
-                  inModes: [NSArray arrayWithObjects: NSDefaultRunLoopMode,
-                                                      NSModalPanelRunLoopMode,
-                                                      NSEventTrackingRunLoopMode,
-                                                      nil]];
+    [[NSRunLoop currentRunLoop] performSelector: @selector(_stopModalDeferred)
+                                         target: self
+                                       argument: nil
+                                          order: 0
+                                          modes: [NSArray arrayWithObjects:
+                                                   NSDefaultRunLoopMode,
+                                                   NSModalPanelRunLoopMode,
+                                                   NSEventTrackingRunLoopMode,
+                                                   nil]];
 
     // NSLog(@"Eau: buttonAction scheduled deferred modal stop");
 }
@@ -828,6 +835,19 @@ static void eauSnapScrollTextToDevicePixels(NSScrollView *scroll,
     if ([self isActivePanel] || [NSApp modalWindow] == self) {
         // NSLog(@"Eau: _stopModalDeferred executing for result: %ld", result);
         [NSApp stopModalWithCode: result];
+        // The modal loop only looks at its state again once it has an event.
+        // A button pressed from code rather than by an event (a test driver,
+        // assistive software) leaves it waiting for one.
+        [NSApp postEvent: [NSEvent otherEventWithType: NSApplicationDefined
+                                             location: NSZeroPoint
+                                        modifierFlags: 0
+                                            timestamp: 0
+                                         windowNumber: 0
+                                              context: nil
+                                              subtype: 0
+                                                data1: 0
+                                                data2: 0]
+                 atStart: NO];
     } else {
         // NSLog(@"Eau: _stopModalDeferred skipped - panel no longer active");
     }
