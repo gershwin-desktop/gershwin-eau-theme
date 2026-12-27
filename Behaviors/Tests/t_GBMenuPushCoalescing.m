@@ -25,6 +25,7 @@
 - (void)windowDidBecomeKey:(NSNotification *)notification;
 - (void)applicationDidBecomeActive:(NSNotification *)notification;
 - (void)_pushMenuEnabledStatesIfChanged;
+- (BOOL)_ensureMenuClientRegistered:(BOOL)verify;
 @end
 
 @interface PCView : NSView
@@ -113,6 +114,17 @@ static void spin(void)
 {
   [[NSRunLoop currentRunLoop]
     runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.4]];
+}
+
+/* Only what may run while a modal panel is open. */
+static void spinModally(void)
+{
+  NSDate *end = [NSDate dateWithTimeIntervalSinceNow: 0.4];
+
+  while ([end timeIntervalSinceNow] > 0)
+    {
+      [[NSRunLoop currentRunLoop] runMode: NSModalPanelRunLoopMode beforeDate: end];
+    }
 }
 
 static NSDictionary *itemIn(NSDictionary *menuData, NSUInteger top, NSUInteger idx)
@@ -332,6 +344,31 @@ int main(void)
   spin();
   PASS(server->windowMenus == 1 && server->applicationMenus == 1,
        "later changes are sent as before");
+
+  /* 4. An application that starts with a question (whether to recover what a
+        crash left) runs it before its run loop ever ran in the default mode:
+        its menus must not wait until the question is answered. */
+  [server forget];
+  [client macintoshMenuDidChange: menuChanged];
+  [client windowDidBecomeKey: becameKey];
+  spinModally();
+  PASS(server->windowMenus == 1 && server->applicationMenus == 1,
+       "the menus are sent while a modal panel is open");
+  [server forget];
+  [client applicationDidBecomeActive: becameActive];
+  spinModally();
+  PASS(server->applicationMenus == 1 && server->windowMenus == 0,
+       "also the application's menu on its own");
+  spin();
+  PASS(server->applicationMenus == 1, "and not a second time once the panel is gone");
+
+  /* Menu.app shows them, so what is chosen there (Quit, or Paste into a save
+     panel) must arrive while the panel is open, not after it. */
+  [client setValue: nil forKey: @"menuClientConnection"];
+  PASS([client _ensureMenuClientRegistered: NO]
+       && [[[client valueForKey: @"menuClientConnection"] requestModes]
+            containsObject: NSModalPanelRunLoopMode],
+       "a menu item chosen in the menu bar arrives while a modal panel is open");
 
   [pool release];
   return 0;

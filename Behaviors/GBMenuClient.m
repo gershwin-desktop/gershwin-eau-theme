@@ -311,6 +311,10 @@ void GBTakeDownInAppMenuBar(NSMenu *mainMenu)
 
   menuClientConnection = [[NSConnection alloc] init];
   [menuClientConnection setRootObject:self];
+  /* The menu bar also works while a modal panel is open: without this mode
+     an item chosen there (Quit, or Paste into a save panel) would wait and
+     act once the panel is closed. */
+  [menuClientConnection addRequestMode:NSModalPanelRunLoopMode];
   menuClientReceivePort = [menuClientConnection receivePort];
   
   // Don't manually add the port to the runloop - [registerName:] handles this.
@@ -669,6 +673,14 @@ static NSData *GBMenuImageData(NSImage *image, CGFloat maxSide)
   [self _ensureMenuClientRegistered: NO];
 }
 
+/* An application may open a modal panel before its run loop ever ran in the
+   default mode (a question at launch); Menu.app would show no menus until
+   that panel is answered. */
+static NSArray *GBMenuPushModes(void)
+{
+  return @[NSDefaultRunLoopMode, NSModalPanelRunLoopMode];
+}
+
 /* Every push of a whole menu goes through here.  While an application
    starts, its main menu is set, its window becomes key, it becomes active
    and its items change one after the other, and opening a window changes
@@ -703,7 +715,8 @@ static NSData *GBMenuImageData(NSImage *image, CGFloat maxSide)
           gWindowPushScheduled = YES;
           [self performSelector: @selector(gb_sendPendingMenus)
                      withObject: nil
-                     afterDelay: 0.1];
+                     afterDelay: 0.1
+                        inModes: GBMenuPushModes()];
         }
     }
   if (application)
@@ -714,7 +727,8 @@ static NSData *GBMenuImageData(NSImage *image, CGFloat maxSide)
           gApplicationPushScheduled = YES;
           [self performSelector: @selector(gb_sendPendingApplicationMenu)
                      withObject: nil
-                     afterDelay: 0.1];
+                     afterDelay: 0.1
+                        inModes: GBMenuPushModes()];
         }
     }
 }
@@ -1058,7 +1072,7 @@ static NSData *GBMenuImageData(NSImage *image, CGFloat maxSide)
   [self performSelector:@selector(_pushMenuEnabledStatesIfChanged)
              withObject:nil
              afterDelay:0.15
-                inModes:@[NSDefaultRunLoopMode, NSModalPanelRunLoopMode]];
+                inModes:GBMenuPushModes()];
 }
 
 - (void)_pushMenuEnabledStatesIfChanged

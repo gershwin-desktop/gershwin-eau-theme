@@ -6,7 +6,8 @@ TEST_TOOL_NAME = t_GBMenuSafeTriangle t_GBMenuWindowFilter t_GBFontSubstitution 
 	t_GBTableNavigation t_GBTextKeys t_GBWindowKeys t_GBScrollerOptionClick \
 	t_GBWindowCascade t_GBMenuBuildLayout t_GBMenuInAppBar t_GBMenuPushCoalescing t_GBSavePanelDefaults \
 	t_GBMenuProcess t_GBGoToFolder t_GBClickOrdering t_GBPrintPanels t_GBSheetReuse \
-	t_GBAlertSoundOnce t_GBOpenFolder t_GBPopUpClick t_GBWindowTitle t_GBDocumentSaveTypes
+	t_GBAlertSoundOnce t_GBOpenFolder t_GBPopUpClick t_GBWindowTitle t_GBDocumentSaveTypes \
+	t_GBMenuServerLink
 
 ADDITIONAL_CPPFLAGS += -I$(GNUSTEP_MAKEFILES)/TestFramework
 
@@ -42,6 +43,7 @@ t_GBOpenFolder_OBJC_FILES = t_GBOpenFolder.m
 t_GBPopUpClick_OBJC_FILES = t_GBPopUpClick.m
 t_GBDocumentSaveTypes_OBJC_FILES = t_GBDocumentSaveTypes.m
 t_GBWindowTitle_OBJC_FILES = t_GBWindowTitle.m
+t_GBMenuServerLink_OBJC_FILES = t_GBMenuServerLink.m
 
 -include GNUmakefile.preamble
 include $(GNUSTEP_MAKEFILES)/test-tool.make

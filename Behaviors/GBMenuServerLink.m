@@ -8,6 +8,7 @@
 #import "GBMenuServerLink.h"
 #import "GBMenuClient.h"
 
+#import <AppKit/NSApplication.h>
 #import <Foundation/NSConnection.h>
 
 /* Long enough for a Menu.app that is merely busy rebuilding a big menu,
@@ -431,9 +432,14 @@ typedef enum
               [condition unlock];
               if (ok)
                 {
+                  /* An application that starts with a question must not be
+                   * without menus until it is answered; unless the modes
+                   * are named, a modal panel holds the message back. */
                   [(NSObject *)delegate performSelectorOnMainThread: @selector(menuServerLinkDidConnect:)
-                                                          withObject: self
-                                                       waitUntilDone: NO];
+                                                         withObject: self
+                                                      waitUntilDone: NO
+                                                              modes: @[NSDefaultRunLoopMode,
+                                                                       NSModalPanelRunLoopMode]];
                 }
               continue;
             }
