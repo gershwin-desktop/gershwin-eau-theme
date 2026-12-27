@@ -1,4 +1,5 @@
 #import "Eau.h"
+#import "NSMenuItemCell+Eau.h"
 #import <AppKit/NSPopUpButton.h>
 
 @interface NSPopUpButton (EauTheme)
@@ -36,6 +37,7 @@
 
 @interface NSPopUpButtonCell (EauArrow)
 - (NSImage *) EAU_currentArrowImage;
+- (NSSize) EAU_popUpCellSize;
 - (void) EAU_drawInteriorWithFrame: (NSRect)cellFrame inView: (NSView *)controlView;
 @end
 
@@ -51,12 +53,30 @@
     {
       method_exchangeImplementations(orig, swiz);
     }
+  orig = class_getInstanceMethod(cls, @selector(cellSize));
+  swiz = class_getInstanceMethod(cls, @selector(EAU_popUpCellSize));
+  if (orig != NULL && swiz != NULL)
+    {
+      method_exchangeImplementations(orig, swiz);
+    }
   orig = class_getInstanceMethod(cls, @selector(drawInteriorWithFrame:inView:));
   swiz = class_getInstanceMethod(cls, @selector(EAU_drawInteriorWithFrame:inView:));
   if (orig != NULL && swiz != NULL)
     {
       method_exchangeImplementations(orig, swiz);
     }
+}
+
+/* libs-gui sizes the button for its titles and the arrow only. */
+- (NSSize) EAU_popUpCellSize
+{
+  NSSize size = [self EAU_popUpCellSize];
+
+  if (EauThemeIsActive())
+    {
+      size.width += EauPopUpWidestImageColumn(self);
+    }
+  return size;
 }
 
 /* A pop-up button draws its own interior rather than the button cell's,

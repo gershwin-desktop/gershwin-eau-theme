@@ -11,7 +11,7 @@ TEST_TOOL_NAME = t_AlertPanelScrolling t_ButtonSpaceKey \
 	t_EauDecorationScale t_SegmentInsetGlyph t_ToolbarGradient \
 	t_TexturedButtonCorners t_AlertPanelTightButton t_AlertPanelAccessory \
 	t_AlertPanelStopsModal \
-	t_InactiveToolbarControls t_SegmentFillsControl \
+	t_InactiveToolbarControls t_PopUpFace t_IndicatorFocusRing t_ToolbarItemLabel t_SegmentFillsControl \
 	t_SegmentTypingAttributesFreed t_DockProgressSet t_MenuShiftShortcut \
 	t_PathControl \
 	t_MenuKeyColumn
@@ -40,6 +40,9 @@ t_SegmentInsetGlyph_OBJC_FILES = t_SegmentInsetGlyph.m
 t_ToolbarGradient_OBJC_FILES = t_ToolbarGradient.m
 t_TexturedButtonCorners_OBJC_FILES = t_TexturedButtonCorners.m
 t_InactiveToolbarControls_OBJC_FILES = t_InactiveToolbarControls.m
+t_ToolbarItemLabel_OBJC_FILES = t_ToolbarItemLabel.m
+t_PopUpFace_OBJC_FILES = t_PopUpFace.m
+t_IndicatorFocusRing_OBJC_FILES = t_IndicatorFocusRing.m
 t_SegmentFillsControl_OBJC_FILES = t_SegmentFillsControl.m
 t_SegmentTypingAttributesFreed_OBJC_FILES = t_SegmentTypingAttributesFreed.m
 t_DockProgressSet_OBJC_FILES = t_DockProgressSet.m

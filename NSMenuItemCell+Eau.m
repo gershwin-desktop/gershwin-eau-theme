@@ -2,6 +2,7 @@
 
 #import "Eau.h"
 #import "NSMenuItemCell+Eau.h"
+#import "AppearanceMetrics.h"
 #import <objc/runtime.h>
 
 // Category on NSMenuItemCell used for method swizzling
@@ -135,6 +136,127 @@ CGFloat EauPopUpCheckColumnWidth(NSMenuView *view)
   return MAX(0.0, [view imageAndTitleOffset] - [view stateImageOffset]);
 }
 
+/* The image a pop-up button's selected item brings along.  libs-gui lends an
+   item without one the button's arrow, so a cell showing anything else shows
+   the item's own.
+   TODO: Upstream to GNUstep - NSPopUpButtonCell should draw its arrow itself
+   instead of through the image of the selected item, which hides the arrow
+   behind an item's own image. */
+static NSImage *EauPopUpItemImage(NSMenuItemCell *cell)
+{
+  NSImage *image;
+
+  if (![cell isKindOfClass: [NSPopUpButtonCell class]])
+    {
+      return nil;
+    }
+  image = [[cell menuItem] image];
+  return image == [(NSPopUpButtonCell *)cell _currentArrowImage] ? nil : image;
+}
+
+/* The width an item's own image takes before the title of the button. */
+static CGFloat EauPopUpItemImageColumn(NSImage *image)
+{
+  return MIN([image size].width, METRICS_PATH_ICON_SIDE) + METRICS_SPACE_8;
+}
+
+CGFloat EauPopUpWidestImageColumn(NSPopUpButtonCell *cell)
+{
+  NSImage *arrow = [cell _currentArrowImage];
+  CGFloat widest = 0.0;
+
+  for (NSMenuItem *item in [cell itemArray])
+    {
+      NSImage *image = [item image];
+      if (image != nil && image != arrow)
+        {
+          widest = MAX(widest, EauPopUpItemImageColumn(image));
+        }
+    }
+  return widest;
+}
+
+/* An image centered in rect. */
+static void EauDrawPopUpImage(NSPopUpButtonCell *cell, NSImage *image, NSRect rect, CGFloat scale,
+                              BOOL flips, NSView *controlView)
+{
+  NSSize size = [image size];
+  NSPoint origin;
+
+  if (image == nil)
+    {
+      return;
+    }
+  if (![cell isEnabled])
+    {
+      image = EauDisabledIconCopy(image);
+    }
+  size = NSMakeSize(size.width * scale, size.height * scale);
+  origin = NSMakePoint(NSMidX(rect) - size.width / 2, NSMidY(rect) - size.height / 2);
+  [image drawInRect: EauPixelAlignedImageRect(controlView, origin, size)
+           fromRect: NSZeroRect
+          operation: NSCompositeSourceOver
+           fraction: 1.0
+     respectFlipped: flips
+              hints: nil];
+}
+
+/* How much the arrow is scaled down.  The pair of arrows takes only the middle
+   EAU_NIBBLE_ROWS rows of its artwork, so scaling all of the artwork to the
+   frame left a speck on a small button: there the arrows keep the size they
+   have on a regular one as long as they fit within the border. */
+#define EAU_NIBBLE_ROWS 13.0
+static CGFloat EauPopUpArrowScale(NSImage *arrow, NSRect frame, NSView *controlView)
+{
+  CGFloat high = [arrow size].height;
+  CGFloat scale = MIN(1.0, NSHeight(frame) / high);
+
+  if (high > EAU_NIBBLE_ROWS)
+    {
+      scale = MAX(scale, MIN((METRICS_BUTTON_HEIGHT - 2.0) / high,
+                             (NSHeight([controlView bounds]) - 5.0) / EAU_NIBBLE_ROWS));
+    }
+  return scale;
+}
+
+/* The closed face of a pop-up button: the arrow at the right and the selected
+   item's own image before the title.  A button that shows only an image has it
+   in the space the arrow leaves, or alone where both would not fit. */
+static void EauDrawPopUpFace(NSPopUpButtonCell *cell, NSRect frame, NSView *controlView)
+{
+  NSImage *image = EauPopUpItemImage(cell);
+  NSImage *arrow = [cell arrowPosition] == NSPopUpNoArrow ? nil : [cell _currentArrowImage];
+  CGFloat side = MIN(NSHeight(frame), METRICS_PATH_ICON_SIDE);
+  CGFloat width = MIN([image size].width, side);
+  NSRect arrowRect = [cell imageRectForBounds: frame];
+  NSRect imageRect;
+
+  if ([[[cell menuItem] title] length] > 0)
+    {
+      NSRect title = [cell titleRectForBounds: frame];
+      imageRect = NSMakeRect(NSMinX(title) - EauPopUpItemImageColumn(image), NSMinY(frame),
+                             width, NSHeight(frame));
+    }
+  else
+    {
+      imageRect = frame;
+      if (arrow != nil && NSMinX(arrowRect) - NSMinX(frame) >= width)
+        {
+          imageRect.size.width = NSMinX(arrowRect) - NSMinX(frame);
+        }
+      else if (image != nil)
+        {
+          arrow = nil;
+        }
+    }
+  /* The arrow's artwork is stored the other way up. */
+  EauDrawPopUpImage(cell, arrow, arrowRect, EauPopUpArrowScale(arrow, frame, controlView), NO,
+                    controlView);
+  EauDrawPopUpImage(cell, image, imageRect,
+                    MIN(1.0, side / MAX([image size].width, [image size].height)), YES,
+                    controlView);
+}
+
 @implementation NSMenuItemCell (EauSwizzling)
 
 // Swizzled implementation for titleWidth - adds padding
@@ -216,7 +338,12 @@ CGFloat EauPopUpCheckColumnWidth(NSMenuView *view)
       /* The button takes its title's place from its menu, which now has a
          column for the check; the title stays where it was, and the menu
          opens that much further left instead. */
+      NSImage *own = EauPopUpItemImage(self);
       originalRect.origin.x -= EauPopUpCheckColumnWidth([self menuView]);
+      if (own != nil)
+        {
+          originalRect.origin.x += EauPopUpItemImageColumn(own);
+        }
     }
 
   if ([self isKindOfClass: [NSPopUpButtonCell class]]
@@ -478,6 +605,11 @@ NSImage *EauDisabledIconCopy(NSImage *image)
   NSMenuItem *item = [self menuItem];
   NSImage *image = [item image];
   NSString *title = [item title];
+  if (EauThemeIsActive() && [self isKindOfClass: [NSPopUpButtonCell class]])
+    {
+      EauDrawPopUpFace((NSPopUpButtonCell *)self, cellFrame, controlView);
+      return;
+    }
   if (image && EauThemeIsActive())
     {
       /* A disabled item's icon, and a pop-up button's arrow, take the gray
@@ -596,6 +728,14 @@ NSImage *EauDisabledIconCopy(NSImage *image)
   if (!EauThemeIsActive())
     return rect;
 
+  if (EauPopUpItemImage(self) != nil)
+    {
+      /* The arrow keeps its place whatever image the item has. */
+      CGFloat width = [[(NSPopUpButtonCell *)self _currentArrowImage] size].width;
+      rect.origin.x = NSMaxX(cellFrame) - width - 4.0;
+      rect.size.width = width;
+      return rect;
+    }
   iconSize = [(Eau *)[GSTheme theme] menuItemIconSize];
   if (rect.size.width > iconSize)
     rect.size.width = iconSize;

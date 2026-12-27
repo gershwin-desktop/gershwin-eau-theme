@@ -167,6 +167,38 @@ static EauFocusOverlay *eauOverlayForWindow(NSWindow *win)
   return ov;
 }
 
+/* The box of a check box or the circle of a radio button within its cell's
+   frame.  Their view is as wide as the layout made it, usually far wider than
+   the title, and a ring around all of that says nothing about the control it
+   belongs to.  NSZeroRect for any other cell. */
+static NSRect eauIndicatorRect(NSCell *cell, NSRect frame, BOOL *isRound)
+{
+  NSImage *image = [cell image];
+  NSSize size = [image size];
+  NSRect rect;
+
+  /* -setButtonType: gives the cell one of these two images. */
+  *isRound = image == [NSImage imageNamed: @"NSRadioButton"];
+  if (image == nil || ![cell isKindOfClass: [NSButtonCell class]]
+      || !(*isRound || image == [NSImage imageNamed: @"NSSwitch"]))
+    return NSZeroRect;
+  rect.size = size;
+  rect.origin.y = NSMidY(frame) - size.height / 2.0;
+  switch ([(NSButtonCell *)cell imagePosition])
+    {
+      case NSImageLeft:
+        rect.origin.x = NSMinX(frame);
+        break;
+      case NSImageRight:
+        rect.origin.x = NSMaxX(frame) - size.width;
+        break;
+      default:
+        rect.origin.x = NSMidX(frame) - size.width / 2.0;
+        break;
+    }
+  return rect;
+}
+
 @implementation Eau (EauFocusFrame)
 
 - (void) drawFocusFrame: (NSRect) frame view: (NSView*) view
@@ -199,9 +231,29 @@ static EauFocusOverlay *eauOverlayForWindow(NSWindow *win)
     {
       base = [view bounds];
     }
+  BOOL isRound = NO;
+  NSCell *cell = nil;
+  if ([view class] == [NSMatrix class])
+    {
+      cell = [(NSMatrix *)view selectedCell];
+    }
+  else if ([view isKindOfClass: [NSButton class]])
+    {
+      cell = [(NSButton *)view cell];
+    }
+  NSRect indicator = eauIndicatorRect(cell, base, &isRound);
+  if (!NSIsEmptyRect(indicator))
+    {
+      base = indicator;
+    }
   NSRect fr = NSInsetRect(base, -m, -m);
 
-  if([view class] == [NSButton class])
+  if (!NSIsEmptyRect(indicator))
+    {
+      path = isRound ? [NSBezierPath bezierPathWithOvalInRect: fr]
+                     : [NSBezierPath bezierPathWithRoundedRect: fr xRadius: 3 yRadius: 3];
+    }
+  else if([view class] == [NSButton class])
     {
         NSButton *focusButton = (NSButton*)view;
         int bezel_style = [focusButton bezelStyle];

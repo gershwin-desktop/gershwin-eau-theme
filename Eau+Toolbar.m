@@ -22,6 +22,7 @@
  * there: they still work, so they must not look disabled. */
 
 #import "Eau.h"
+#import "AppearanceMetrics.h"
 #import <GNUstepGUI/GSToolbarView.h>
 #import <objc/runtime.h>
 
@@ -211,6 +212,44 @@ EauDrawSelectedToolbarItem(GSToolbarView *view, CGFloat height)
     {
       NSRectFill(NSMakeRect(width - 1, 0, 1, height));
     }
+}
+
+@end
+
+/* The button of a toolbar item.  libs-gui makes one with a long label just 3
+ * pixels wider than the label on each side: neighboring labels nearly touch,
+ * and the last one lies against the window's border.
+ *
+ * TODO: Upstream to GNUstep - InsetItemTextX of NSToolbarItem.m should be 8. */
+@interface NSButton (EauToolbarItemButton)
+- (void) eau_layoutToolbarItem;
+@end
+
+@implementation NSButton (EauToolbarItemButton)
+
++ (void) load
+{
+  Class button = objc_getClass("GSToolbarButton");
+  Method original = class_getInstanceMethod(button, @selector(layout));
+  Method replacement = class_getInstanceMethod(self, @selector(eau_layoutToolbarItem));
+
+  method_exchangeImplementations(original, replacement);
+}
+
+- (void) eau_layoutToolbarItem
+{
+  NSSize size;
+  CGFloat labelWidth;
+
+  [self eau_layoutToolbarItem];
+  if (!EauThemeIsActive() || [self imagePosition] == NSImageOnly)
+    {
+      return;
+    }
+  size = [self frame].size;
+  labelWidth = [[self title] sizeWithAttributes: @{ NSFontAttributeName: [self font] }].width;
+  size.width = MAX(size.width, ceil(labelWidth) + 2 * METRICS_SPACE_8);
+  [self setFrameSize: size];
 }
 
 @end

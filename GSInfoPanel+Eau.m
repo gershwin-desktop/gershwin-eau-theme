@@ -398,7 +398,6 @@ static char kEauAppNameKey;
   NSTextField *urlLabel = nil;
   NSTextField *copyrightLabel = nil;
   NSTextField *copyrightDescriptionLabel = nil;
-  NSButton    *themeLabel = nil;
 
   for (NSView *v in subs)
     {
@@ -420,13 +419,8 @@ static char kEauAppNameKey;
               [b setFocusRingType: NSFocusRingTypeNone];
               [b setRefusesFirstResponder: YES];
             }
-          else
-            {
-              themeLabel = b;
-              // Prevent focus ring / highlight on the theme label
-              [b setFocusRingType: NSFocusRingTypeNone];
-              [b setRefusesFirstResponder: YES];
-            }
+          // The other one names the theme, which says nothing about the
+          // application; it is left out.
           continue;
         }
 
@@ -667,7 +661,6 @@ static char kEauAppNameKey;
   CGFloat urlH = urlButton ? NSHeight([urlButton frame]) : 0;
   CGFloat crH = NSHeight([copyrightLabel frame]);
   CGFloat crDescH = copyrightDescriptionLabel ? NSHeight([copyrightDescriptionLabel frame]) : 0;
-  CGFloat themeH = NSHeight([themeLabel frame]);
 
   // Reflow any text fields that exceed the content width (the 360pt
   // window minus the two 36pt margins), so that long text wraps instead
@@ -715,7 +708,6 @@ static char kEauAppNameKey;
                  + (urlH > 0 ? gap + urlH : 0)
                  + gap + crH
                  + (crDescH > 0 ? gap + crDescH : 0)
-                 + gap + themeH
                  + margin;
 
   /* The layout is in points; the window frame is in device pixels and
@@ -823,18 +815,6 @@ static char kEauAppNameKey;
       [copyrightDescriptionLabel setFrame: f];
       [cv addSubview: copyrightDescriptionLabel];
     }
-
-  y -= gap;
-
-  // Theme
-  {
-    NSRect f = [themeLabel frame];
-    y -= NSHeight(f);
-    f.origin.x = cx - NSWidth(f) / 2.0;
-    f.origin.y = y;
-    [themeLabel setFrame: f];
-    [cv addSubview: themeLabel];
-  }
 
   // GitHub ribbon, flush into the top-left corner of the content view (the
   // titlebar lies outside it); added last so it draws over the icon and
