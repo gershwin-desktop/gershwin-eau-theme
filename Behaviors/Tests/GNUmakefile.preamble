@@ -86,6 +86,17 @@ t_GBScrollerOptionClick_OBJC_FILES += ../NSScroller+GB.m
 t_GBScrollerOptionClick_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 ../NSScroller+GB.m_FILE_FLAGS += -fobjc-arc
 
+# The file type question of a document's save panel, built with ARC like the
+# bundle.
+t_GBDocumentSaveTypes_OBJC_FILES += ../NSDocument+GB.m
+t_GBDocumentSaveTypes_TOOL_LIBS += -lgnustep-gui -lgnustep-base
+../NSDocument+GB.m_FILE_FLAGS += -fobjc-arc
+
+# The title of a file's window, built with ARC like the bundle.
+t_GBWindowTitle_OBJC_FILES += ../NSWindow+GBTitle.m
+t_GBWindowTitle_TOOL_LIBS += -lgnustep-gui -lgnustep-base
+../NSWindow+GBTitle.m_FILE_FLAGS += -fobjc-arc
+
 # The window controller's cascade, built with ARC like the bundle.
 t_GBWindowCascade_OBJC_FILES += ../NSWindowController+GB.m
 t_GBWindowCascade_TOOL_LIBS += -lgnustep-gui -lgnustep-base

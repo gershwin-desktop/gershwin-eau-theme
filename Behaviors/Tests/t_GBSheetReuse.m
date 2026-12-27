@@ -236,6 +236,61 @@ static void runAutoSheet(NSSavePanel *panel, NSWindow *parent, NSString *dir, BO
        "the synchronous sheet ended with %s (got %ld)", ok ? "OK" : "Cancel", (long)result);
 }
 
+/* A panel of the application's own, run for a window that is named. */
+@interface PanelLook : NSObject
+{
+@public
+  NSPanel *panel;
+  BOOL wasSheet;
+}
+- (void) look: (NSTimer *)timer;
+@end
+
+@implementation PanelLook
+- (void) look: (NSTimer *)timer
+{
+  wasSheet = ([panel styleMask] & NSTitledWindowMask) == 0;
+  [NSApp stopModalWithCode: 7];
+  wakeModalLoop();
+}
+@end
+
+static void runOwnPanel(NSWindow *docWindow, BOOL sheet)
+{
+  PanelLook *look = [[PanelLook new] autorelease];
+  NSPanel *panel = [[[NSPanel alloc] initWithContentRect: NSMakeRect(0, 0, 200, 100)
+                                               styleMask: NSTitledWindowMask
+                                                 backing: NSBackingStoreBuffered
+                                                   defer: NO] autorelease];
+  NSInteger code;
+  NSTimer *timer;
+
+  [panel setReleasedWhenClosed: NO];
+  look->panel = panel;
+  /* Repeats, as a loop without any timer left does not see that it was
+   * stopped. */
+  timer = [NSTimer timerWithTimeInterval: 0.5
+                                  target: look
+                                selector: @selector(look:)
+                                userInfo: nil
+                                 repeats: YES];
+  [[NSRunLoop currentRunLoop] addTimer: timer forMode: NSModalPanelRunLoopMode];
+  if (docWindow != nil)
+    {
+      code = [NSApp runModalForWindow: panel relativeToWindow: docWindow];
+    }
+  else
+    {
+      code = [NSApp runModalForWindow: panel];
+    }
+  [timer invalidate];
+  [panel orderOut: nil];
+  PASS(look->wasSheet == sheet, "an own panel run %s is %s sheet",
+       docWindow != nil ? "for a window" : "alone", sheet ? "a" : "no");
+  PASS(code == 7, "and its code is returned (%ld)", (long)code);
+  PASS(([panel styleMask] & NSTitledWindowMask) != 0, "it has its title bar back");
+}
+
 static void checkModalAfterSheet(NSSavePanel *panel, NSWindow *parent, NSString *how)
 {
   Inspector *inspector = [[Inspector new] autorelease];
@@ -331,6 +386,8 @@ int main(int argc, char **argv)
 
   panel = [NSSavePanel savePanel];
   runAutoSheet(panel, parent, dir, NO);
+  runOwnPanel(parent, YES);
+  runOwnPanel(nil, NO);
   checkModalOverPrintSheet(panel, parent, @"Cancel, synchronous");
 
   [parent close];

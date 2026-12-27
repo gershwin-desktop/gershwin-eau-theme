@@ -28,6 +28,7 @@
 - (void)_setupForDirectory:(NSString *)path file:(NSString *)filename;
 - (void)_reloadBrowser;
 - (void)_updateDefaultDirectory;
+- (void)_resetDefaults;
 - (void)controlTextDidChange:(NSNotification *)note;
 @end
 
@@ -82,8 +83,14 @@
 
 @end
 
+/* TODO: Upstream to GNUstep - -[NSSavePanel setPrompt:] should name the button
+ * that accepts the panel; it renames the label of the name field, which has
+ * -setNameFieldLabel: for that. */
 @interface NSSavePanel (GBFileDialogHost) <GBFileDialogHost>
 - (GBFileDialogChrome *)gbMakeChrome;
+- (NSString *)gbPrompt;
+- (void)gbSetPrompt:(NSString *)prompt orDefault:(NSString *)title chrome:(GBFileDialogChrome *)chrome;
+- (void)gbShowFolderWithName:(NSString *)name;
 - (void)gbCloseAsCancel:(id)sender;
 @end
 
@@ -156,6 +163,31 @@
                                            okButton: _okButton];
 }
 
+- (NSString *)gbPrompt
+{
+  return [_okButton title];
+}
+
+- (void)gbSetPrompt:(NSString *)prompt orDefault:(NSString *)title chrome:(GBFileDialogChrome *)chrome
+{
+  [_okButton setTitle: [prompt length] > 0 ? prompt : title];
+  [chrome okButtonTitleDidChange];
+}
+
+/* libs-gui sets the panel up only in the calls that take a folder; shown
+ * with a block, the panel had no folder at all until the user picked one.
+ *
+ * TODO: Upstream to GNUstep - -beginSheetModalForWindow:completionHandler:
+ * and -beginWithCompletionHandler: should set the panel up for its
+ * -directory like -runModal does. */
+- (void)gbShowFolderWithName:(NSString *)name
+{
+  NSString *folder = [self directory];
+
+  [self _setupForDirectory: [folder length] > 0 ? folder : nil file: name];
+  [_okButton setEnabled: [name length] > 0];
+}
+
 /* Closing the panel from its title bar or the window manager must end the
  * modal session or sheet like Cancel does; a plain close would leave the
  * caller's modal loop running behind a panel that is gone. */
@@ -185,10 +217,28 @@
   if ((self = [super _initWithoutGModel]))
     {
       _chrome = [self gbMakeChrome];
-      /* libs-gui titles the button OK; the button says what it does. */
-      [_okButton setTitle: NSLocalizedString(@"Save", @"")];
+      [self setPrompt: nil];
     }
   return self;
+}
+
+/* libs-gui titles the button OK; the button says what it does. */
+- (void)setPrompt:(NSString *)prompt
+{
+  [self gbSetPrompt: prompt orDefault: NSLocalizedString(@"Save", @"") chrome: _chrome];
+}
+
+- (NSString *)prompt
+{
+  return [self gbPrompt];
+}
+
+/* libs-gui's defaults set the label of the name field as the prompt. */
+- (void)_resetDefaults
+{
+  [super _resetDefaults];
+  [self setNameFieldLabel: NSLocalizedString(@"Name:", @"")];
+  [self setPrompt: nil];
 }
 
 /* The name the panel offers when it comes up.  The name without its extension
@@ -203,13 +253,11 @@
   return GBDefaultSaveName(filename, [self requiredFileType]);
 }
 
-/* The two block-based calls take the name the field holds instead of one
- * passed in. */
+/* The two block-based calls take the folder and the name the panel holds
+ * instead of ones passed in. */
 - (void)gbOfferNameInField
 {
-  NSString *name = [self gbOfferName: [self nameFieldStringValue]];
-  [self setNameFieldStringValue: name];
-  [_okButton setEnabled: [name length] > 0];
+  [self gbShowFolderWithName: [self gbOfferName: [self nameFieldStringValue]]];
 }
 
 - (void)gbSelectOfferedName
@@ -377,10 +425,40 @@
   if ((self = [super _initWithoutGModel]))
     {
       _chrome = [self gbMakeChrome];
-      /* libs-gui titles the button OK; the button says what it does. */
-      [_okButton setTitle: NSLocalizedString(@"Open", @"")];
+      [self setPrompt: nil];
     }
   return self;
+}
+
+/* libs-gui titles the button OK; the button says what it does. */
+- (void)setPrompt:(NSString *)prompt
+{
+  [self gbSetPrompt: prompt orDefault: NSLocalizedString(@"Open", @"") chrome: _chrome];
+}
+
+- (NSString *)prompt
+{
+  return [self gbPrompt];
+}
+
+/* libs-gui's defaults set the label of the name field as the prompt. */
+- (void)_resetDefaults
+{
+  [super _resetDefaults];
+  [self setPrompt: nil];
+}
+
+- (void)beginSheetModalForWindow:(NSWindow *)window
+               completionHandler:(GSSavePanelCompletionHandler)handler
+{
+  [self gbShowFolderWithName: @""];
+  [super beginSheetModalForWindow: window completionHandler: handler];
+}
+
+- (void)beginWithCompletionHandler:(GSSavePanelCompletionHandler)handler
+{
+  [self gbShowFolderWithName: @""];
+  [super beginWithCompletionHandler: handler];
 }
 
 /* The stock panel knows only what its browser has selected, and a folder

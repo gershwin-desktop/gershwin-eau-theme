@@ -9,7 +9,8 @@
  * name without the extension, the save panel's button says Save and the open
  * panel's says Open, the list's Kind column keeps its width after the panel
  * went compact and back and the sidebar calls the home folder's group
- * Places.
+ * Places.  A panel shown with a block starts in its folder like one run in
+ * a modal loop, and -setPrompt: names its button.
  *
  * The panels come from the GershwinBehaviors bundle built next to this
  * directory.  Needs an X display; run from this directory with
@@ -136,6 +137,31 @@ static NSTableView *listOf(NSView *view)
   return nil;
 }
 
+static NSString *folderShownBy(NSSavePanel *panel, NSString *popUp)
+{
+  id chrome = [panel valueForKey: @"_chrome"];
+
+  return [[[chrome valueForKey: popUp] selectedItem] representedObject];
+}
+
+static void checkPrompt(NSSavePanel *panel, NSString *title)
+{
+  NSButton *ok = okButtonOf(panel);
+  CGFloat right = NSMaxX([ok frame]);
+  NSString *label = [panel nameFieldLabel];
+
+  [panel setPrompt: @"Archive"];
+  PASS_EQUAL([ok title], @"Archive", "-setPrompt: names the button");
+  PASS_EQUAL([panel prompt], @"Archive", "and -prompt answers it");
+  PASS_EQUAL([panel nameFieldLabel], label, "the label of the name field stays");
+  [panel setPrompt: @"Restore Everything from This Archive"];
+  PASS(NSWidth([ok frame]) >= [[ok cell] cellSize].width && NSMaxX([ok frame]) == right,
+       "the button is as wide as a long prompt needs, to the left");
+  [panel setPrompt: nil];
+  PASS_EQUAL([ok title], title, "without a prompt the button says %s", [title UTF8String]);
+  PASS(NSWidth([ok frame]) == 100 && NSMaxX([ok frame]) == right, "and has its usual width");
+}
+
 int main(int argc, char **argv)
 {
   CREATE_AUTORELEASE_POOL(arp);
@@ -172,6 +198,30 @@ int main(int argc, char **argv)
   checkOffer(save, nil, @"Untitled", NSMakeRange(0, 8));
   checkOffer(save, @"rtf", @"Untitled.rtf", NSMakeRange(0, 8));
   [save setRequiredFileType: nil];
+
+  checkPrompt(save, @"Save");
+  checkPrompt([NSOpenPanel openPanel], @"Open");
+
+  /* The panels are shared; a folder set for the next run is the one a panel
+   * shown with a block starts in, and the name set for it stays. */
+  NSString *folder = [NSHomeDirectory() stringByStandardizingPath];
+  [save setDirectory: NSTemporaryDirectory()];
+  [save setDirectoryURL: [NSURL fileURLWithPath: folder]];
+  [save setNameFieldStringValue: @"Film.zip"];
+  [save beginWithCompletionHandler: NULL];
+  PASS_EQUAL(folderShownBy(save, @"_compactWhere"), folder,
+             "a save panel shown with a block names its folder");
+  PASS_EQUAL([save nameFieldStringValue], @"Film.zip", "and offers the name set for it");
+  PASS([okButtonOf(save) isEnabled], "which can be saved right away");
+  [save orderOut: nil];
+
+  /* A new panel nobody gave a folder starts in the default one. */
+  save = [[[[save class] alloc] init] autorelease];
+  [save beginWithCompletionHandler: NULL];
+  PASS([folderShownBy(save, @"_compactWhere") length] > 0,
+       "a panel without a folder shows the default one");
+  [save orderOut: nil];
+  save = [NSSavePanel savePanel];
 
   /* Compact and back with the slide the disclosure button starts, with the
    * list shown. */

@@ -34,6 +34,8 @@
 - (void)settingsDidChange;
 /* The panel's name field label was set (the stock form holds the title). */
 - (void)nameFieldLabelDidChange;
+/* The title of the button that accepts the panel was set. */
+- (void)okButtonTitleDidChange;
 /* The panel's accessory view was set or removed. */
 - (void)accessoryViewDidChange;
 /* Command-key shortcuts; YES when one was handled. */

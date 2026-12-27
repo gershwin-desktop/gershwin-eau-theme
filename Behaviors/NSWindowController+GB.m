@@ -4,10 +4,12 @@
  * A window controller's new window opens one title bar down and right of the
  * frontmost window of the same kind, wherever the user has moved that one, as
  * new documents do in the classic desktop; the first window opens where the
- * app put it, and a window that would leave the screen starts again at its top
- * left.  libs-gui cascades from a point it keeps for the whole process: it
- * ignores where the windows are now, steps on for windows of every kind, and
- * moves a window off the frame the user saved for it.
+ * app put it.  A window that would leave the screen at the right starts again
+ * at its top left; one too tall to go down keeps to the top and steps only to
+ * the right, or it would cover the window it cascades from.  libs-gui cascades
+ * from a point it keeps for the whole process: it ignores where the windows
+ * are now, steps on for windows of every kind, and moves a window off the
+ * frame the user saved for it.
  *
  * TODO: Upstream to GNUstep - -[NSWindowController _windowDidLoad] should
  * cascade from the frontmost window of the same kind and leave windows with a
@@ -68,9 +70,13 @@ static void GBCascade(NSWindow *window, Class kind)
   }
   topLeft = NSMakePoint(NSMinX([front frame]) + step, NSMaxY([front frame]) - step);
   screen = [[front screen] visibleFrame];
-  if (NSIsEmptyRect(screen) == NO && (topLeft.x + NSWidth([window frame]) > NSMaxX(screen) ||
-                                      topLeft.y - NSHeight([window frame]) < NSMinY(screen))) {
-    topLeft = NSMakePoint(NSMinX(screen), NSMaxY(screen));
+  if (NSIsEmptyRect(screen) == NO) {
+    if (topLeft.x + NSWidth([window frame]) > NSMaxX(screen)) {
+      topLeft = NSMakePoint(NSMinX(screen), NSMaxY(screen));
+    }
+    else if (topLeft.y - NSHeight([window frame]) < NSMinY(screen)) {
+      topLeft.y = NSMaxY(screen);
+    }
   }
   [window setFrameTopLeftPoint:topLeft];
 }

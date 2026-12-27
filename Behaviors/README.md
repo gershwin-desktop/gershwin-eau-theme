@@ -42,7 +42,9 @@ saying what should change there.
 | Tables: typing selects the first row that starts with what was typed (type select, honoring the delegate's type-select methods); Page Up, Page Down, Home and End scroll and keep the selection; a click below the rows deselects; a double click on a column divider fits the column to its cells; Option-Left and Option-Right close and open a whole outline branch | `NSTableView+GBNavigation.m` |
 | Dialog keys: in a panel, sheet or modal window Escape and Command-period press Cancel, Command-D and Command-Delete press Don't Save; Command-` and Command-Shift-` go through the app's windows; closing a window with Option held closes the others too | `NSWindow+GBKeys.m` |
 | A click in a scroller track with Option held jumps where a plain click pages, and pages where it jumps | `NSScroller+GB.m` |
-| A window controller's new window opens a title bar down and right of the frontmost window of its kind; a saved frame is kept | `NSWindowController+GB.m` |
+| A window controller's new window opens a title bar down and right of the frontmost window of its kind; one that would leave the screen starts again at the top left; a saved frame is kept | `NSWindowController+GB.m` |
+| The window of a file is named after the file, without its folder | `NSWindow+GBTitle.m` |
+| A document's save panel asks for the file type only when there is more than one | `NSDocument+GB.m` |
 | Font resolution fallbacks (missing family, wrong weight) | `NSFont+GB.m` |
 | Open and save panels: sidebar (places, volumes), folder popup, back and forward, column and list views, search, New Folder, compact save panel that expands, Command-key shortcuts (`[` `]` history, Up enclosing folder, 2/3 list and columns views, F search, Shift-G go to folder (a sheet on the panel, or a "Go to:" row in its toolbar when the panel is itself a sheet; Return goes, Escape closes; "/" or "~" typed in the files starts it, and a path to a file opens it or takes its name), paths in the Name field (a folder, "~" or ".." typed goes there and keeps the name, "folder/name" saves in that folder; both fields complete a path in grey as it is typed, Tab or Right Arrow takes it; "*.txt" or "*.txt;*.md" there or in the search field shows the matching files), Shift-N new folder, Shift-period hidden files, period cancel, and Shift plus O D L M P V H C K A U for the places of the file manager's Go menu) (the stock panel's OK, delegate and overwrite logic is kept; chosen through `GSTheme -openPanelClass/-savePanelClass`) | `GBFilePanels.m`, `GBFileDialogChrome`, `GBFileListing` |
 | Page Setup and Print dialogs: labeled rows in one column (printer, paper size with its dimensions and the custom sizes of GSPageLayoutCustomPaperSizes, orientation buttons, scale; printer, copies and collation, page range, pages per sheet, resolution and paper source from the PPD), PDF menu (Save as PDF, Save as PostScript, next to the document) and Preview at the bottom left, Cancel and the default button at the bottom right; printers and papers are read once per opening or printer change, strings in five languages ship with the bundle (chosen through `GSTheme -pageLayoutClass/-printPanelClass`) | `GBPrintPanels.m`, `*.lproj/Printing.strings` |
@@ -105,8 +107,9 @@ so the call still blocks and returns the same code.
 
 - Dialogs: alert panels (GSAlertPanel, NSAlert's panel, or a theme's
   panel recognised by `-gbIsAlertPanel:`), NSSavePanel but not NSOpenPanel
-  (the HIG keeps Open app-modal), NSPageLayout and NSPrintPanel.  Other
-  modal panels are unchanged.
+  (the HIG keeps Open app-modal), NSPageLayout and NSPrintPanel, and a
+  panel of the application's own that is run with
+  `-runModalForWindow:relativeToWindow:`.  Other modal panels are unchanged.
 - Parent, in order: the `docWindow` of `-runModalForWindow:relativeToWindow:`;
   the window whose close is in progress (`-performClose:`, which covers the
   close button, the WM close and Command-W, or `-[NSDocument

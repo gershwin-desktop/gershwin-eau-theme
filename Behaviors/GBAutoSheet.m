@@ -26,7 +26,8 @@
  *
  * Which dialogs: alert panels (GSAlertPanel, NSAlert's panel, or whatever
  * panel the theme says is an alert), save panels (not open panels, which
- * the HIG keeps app-modal), NSPageLayout and NSPrintPanel.  Which parent:
+ * the HIG keeps app-modal), NSPageLayout and NSPrintPanel, and any other
+ * panel run with -runModalForWindow:relativeToWindow:.  Which parent:
  * the window a -runModalForWindow:relativeToWindow: names, else the window
  * whose close is in progress, else the key window, else (with no
  * key window) the main window.  During -terminate: only a window that is
@@ -147,6 +148,10 @@ static BOOL GBAutoSheetDialogQualifies(NSWindow *dialog)
   }
   if ([dialog isKindOfClass:[NSOpenPanel class]]) {
     return NO;
+  }
+  /* The caller said which window an own panel of the application is about. */
+  if (sPreferredParent != nil) {
+    return YES;
   }
   return [dialog isKindOfClass:[NSSavePanel class]] ||
          [dialog isKindOfClass:[NSPageLayout class]] || [dialog isKindOfClass:[NSPrintPanel class]];

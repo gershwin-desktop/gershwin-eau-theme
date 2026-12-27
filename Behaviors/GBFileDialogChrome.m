@@ -246,6 +246,7 @@ static NSString *GBReadableSize(unsigned long long bytes)
   /* Open is pressed on a folder too: the stock panel only enables it for
    * what its browser has selected, which a folder in the list is not. */
   __weak NSButton *_okButton;
+  __weak NSButton *_cancelButton;
 
   NSSegmentedControl *_history;
   NSSegmentedControl *_viewMode;
@@ -411,6 +412,7 @@ static NSString *GBReadableSize(unsigned long long bytes)
         }
     }
   NSButton *cancel = [buttons firstObject];
+  _cancelButton = cancel;
 
   /* The form's own title is drawn off the text's baseline in some themes;
    * the label is a separate field and the form shows only the entry. */
@@ -837,6 +839,21 @@ static NSArray *GBMountedVolumePaths(void)
 {
   [_history setEnabled: [_back count] > 0 forSegment: 0];
   [_history setEnabled: [_forward count] > 0 forSegment: 1];
+}
+
+/* The button keeps its right edge and grows to the left for a long title,
+ * and Cancel moves along. */
+- (void)okButtonTitleDidChange
+{
+  NSRect ok = [_okButton frame];
+  NSRect cancel = [_cancelButton frame];
+  CGFloat width = MAX(kButtonMinWidth, ceil([[_okButton cell] cellSize].width));
+  ok.origin.x = NSMaxX(ok) - width;
+  ok.size.width = width;
+  cancel.origin.x = NSMinX(ok) - kSpace12 - NSWidth(cancel);
+  [_okButton setFrame: ok];
+  [_cancelButton setFrame: cancel];
+  [_bottomView setNeedsDisplay: YES];
 }
 
 #pragma mark - Accessory view
