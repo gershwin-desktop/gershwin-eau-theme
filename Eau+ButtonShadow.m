@@ -12,7 +12,9 @@
    inside its own frame, so the shadow lives in a transparent view pinned over
    the window's content view, like the focus ring's overlay: it draws outside
    the buttons' bounds, never over their faces, and passes every mouse event
-   through.  Each button registers its frame when it draws its bezel. */
+   through.  Each button registers its frame when it draws its bezel.  The
+   shadow of a button in a scroll view is cut off where the button is, and
+   follows it when it scrolls without being drawn again. */
 
 static const void *EauShadowOverlayKey = &EauShadowOverlayKey;
 static const CGFloat kEauShadowReach = 3.0;
@@ -27,6 +29,7 @@ static const NSUInteger kEauSettleShadowsOrder = 599999;
 {
 @public
   NSRect rect;
+  NSRect rectInButton;
   CGFloat radius;
   BOOL touched;
   BOOL painted;
@@ -48,7 +51,8 @@ static NSRect EauShadowReach(NSRect body)
   BOOL _settledOnce;
   BOOL _paintingUntouchedOnly;
 }
-- (void) registerButton: (NSView *)button rect: (NSRect)rect radius: (CGFloat)radius;
+- (void) registerButton: (NSView *)button frame: (NSRect)rectInButton radius: (CGFloat)radius;
+- (void) shadowsPaintedOverInRect: (NSRect)rect;
 - (void) cancelSettling;
 @end
 
@@ -84,8 +88,9 @@ static NSRect EauShadowReach(NSRect body)
    shadow that does need a redraw gets it in the turn it always did.  A button
    that redraws every frame (the pulsing default button) registers nothing new
    and schedules nothing. */
-- (void) registerButton: (NSView *)button rect: (NSRect)rect radius: (CGFloat)radius
+- (void) registerButton: (NSView *)button frame: (NSRect)rectInButton radius: (CGFloat)radius
 {
+  NSRect rect = [button convertRect: rectInButton toView: self];
   EauShadowEntry *entry = [_entries objectForKey: button];
 
   if (entry != nil && NSEqualRects(entry->rect, rect) && entry->radius == radius)
@@ -98,9 +103,36 @@ static NSRect EauShadowReach(NSRect body)
       [_entries setObject: entry forKey: button];
     }
   entry->rect = rect;
+  entry->rectInButton = rectInButton;
   entry->radius = radius;
   entry->painted = NO;
+  [self scheduleSettling];
+}
 
+/* A scroll view that draws a part of itself again draws over the shadows in
+   it, and the window does not always go on to the overlay then. */
+- (void) shadowsPaintedOverInRect: (NSRect)rect
+{
+  for (NSView *button in NSAllMapTableKeys(_entries))
+    {
+      EauShadowEntry *entry = [_entries objectForKey: button];
+      NSRect body;
+
+      if ([button window] != [self window])
+        {
+          continue;
+        }
+      body = [button convertRect: entry->rectInButton toView: self];
+      if (NSIntersectsRect(EauShadowReach(body), rect))
+        {
+          entry->painted = NO;
+          [self scheduleSettling];
+        }
+    }
+}
+
+- (void) scheduleSettling
+{
   if (!_settleScheduled)
     {
       _settleScheduled = YES;
@@ -155,8 +187,10 @@ static NSRect EauShadowReach(NSRect body)
 
       if (!entry->painted)
         {
+          NSRect body = [button convertRect: entry->rectInButton toView: self];
+
           entry->painted = YES;
-          [self setNeedsDisplayInRect: NSInsetRect(EauShadowReach(entry->rect), -2, -2)];
+          [self setNeedsDisplayInRect: NSInsetRect(EauShadowReach(body), -2, -2)];
         }
     }
 }
@@ -174,7 +208,7 @@ static NSRect EauShadowReach(NSRect body)
           continue;
         }
       EauShadowEntry *entry = [_entries objectForKey: button];
-      NSRect body = entry->rect;
+      NSRect body = [button convertRect: entry->rectInButton toView: self];
       CGFloat radius = entry->radius;
       NSRect reach = EauShadowReach(body);
 
@@ -200,7 +234,13 @@ static NSRect EauShadowReach(NSRect body)
                                                                  yRadius: radius]];
       [outside setWindingRule: NSEvenOddWindingRule];
 
+      NSClipView *clipView = [[button enclosingScrollView] contentView];
+
       [NSGraphicsContext saveGraphicsState];
+      if (clipView != nil && [button isDescendantOf: clipView])
+        {
+          NSRectClip([self convertRect: [clipView visibleRect] fromView: clipView]);
+        }
       [outside addClip];
       /* A blur standing in as layers: the nearer, the darker. */
       CGFloat alphas[3] = { 0.04, 0.07, 0.10 };
@@ -260,7 +300,7 @@ void EauRegisterButtonShadow(NSView *button, NSRect frameInButton, CGFloat radiu
     }
 
   [overlay registerButton: button
-                     rect: [button convertRect: frameInButton toView: overlay]
+                    frame: frameInButton
                    radius: radius];
 }
 
@@ -277,6 +317,28 @@ void EauRemoveShadowOverlayFromWindow(NSWindow *window)
   [overlay removeFromSuperview];
   objc_setAssociatedObject(window, EauShadowOverlayKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
+
+@interface NSClipView (EauShadowInvalidation)
+- (void) EAU_drawRect: (NSRect)rect;
+@end
+
+@implementation NSClipView (EauShadowInvalidation)
+
++ (void) load
+{
+  method_exchangeImplementations(class_getInstanceMethod(self, @selector(drawRect:)),
+                                 class_getInstanceMethod(self, @selector(EAU_drawRect:)));
+}
+
+- (void) EAU_drawRect: (NSRect)rect
+{
+  EauShadowOverlay *overlay = objc_getAssociatedObject([self window], EauShadowOverlayKey);
+
+  [self EAU_drawRect: rect];
+  [overlay shadowsPaintedOverInRect: [self convertRect: rect toView: overlay]];
+}
+
+@end
 
 /* A button that goes away or moves leaves its shadow behind in the margin the
    superview would not repaint, so those changes dirty the margin too. */
