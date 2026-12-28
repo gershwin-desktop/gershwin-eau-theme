@@ -74,9 +74,7 @@ static id<EauDockService> EauDockProgressProxy(void)
 // progress indicator drawing methods
 static NSColor *fillColour = nil;
 #define MaxCount 10
-static int indeterminateMaxCount = MaxCount;
 static int spinningMaxCount = MaxCount;
-static NSColor *indeterminateColors[MaxCount];
 static NSImage *spinningImages[MaxCount];
 
 - (void) initProgressIndicatorDrawing
@@ -86,20 +84,6 @@ static NSImage *spinningImages[MaxCount];
   // FIXME: Should come from defaults and should be reset when defaults change
   // FIXME: Should probably get the color from the color extension list (see NSToolbar)
   fillColour = [NSColor controlShadowColor];
-
-  // Load images for indeterminate style
-  for (i = 0; i < MaxCount; i++)
-    {
-      NSString *imgName = [NSString stringWithFormat: @"common_ProgressIndeterminate_%d", i + 1];
-      NSImage *image = [NSImage imageNamed: imgName];
-
-      if (image == nil)
-        {
-          indeterminateMaxCount = i;
-          break;
-        }
-          indeterminateColors[i] = [NSColor colorWithPatternImage: image];
-    }
 
   // Load images for spinning style
   for (i = 0; i < MaxCount; i++)
@@ -116,8 +100,9 @@ static NSImage *spinningImages[MaxCount];
     }
 }
 
-/* The indeterminate images are one stripe pattern, each shifted this many
- * pixels further left than the previous one. */
+/* Indeterminate stripes: one blue and one white stripe per period, moved by
+ * a step for callers that only count frames. */
+#define EAU_INDETERMINATE_STRIPE_PERIOD 48.0
 #define EAU_INDETERMINATE_STRIPE_STEP 8.0
 
 - (void) drawProgressIndicator: (NSProgressIndicator*)progress
@@ -132,9 +117,8 @@ static NSImage *spinningImages[MaxCount];
     }
   /* Callers that only have a frame count step through the images as
    * before. */
-  CGFloat offset = indeterminateMaxCount != 0
-    ? (count % indeterminateMaxCount) * EAU_INDETERMINATE_STRIPE_STEP
-    : 0.0;
+  CGFloat offset = fmod(count * EAU_INDETERMINATE_STRIPE_STEP,
+                        EAU_INDETERMINATE_STRIPE_PERIOD);
   [self drawProgressIndicator: progress
                    withBounds: bounds
                      withClip: rect
@@ -143,18 +127,62 @@ static NSImage *spinningImages[MaxCount];
                      forValue: val];
 }
 
-/* Six images give only six stripe positions per 48 px, so a bar redrawn at
- * a steady frame rate still visibly jumps.  Sliding the first image by a
- * continuous offset keeps the look and moves the stripes smoothly. */
+/* Drawn rather than tiled from an image: a pattern image keeps its own
+ * height and its place in the window, so a bar lower than the image showed
+ * two halves of it that did not meet. */
 - (void) drawIndeterminateStripesInRect: (NSRect)r offset: (CGFloat)offset
 {
-  NSGraphicsContext *ctxt = [NSGraphicsContext currentContext];
-  NSPoint oldPhase = [ctxt patternPhase];
+  CGFloat height = NSHeight(r);
+  CGFloat half = EAU_INDETERMINATE_STRIPE_PERIOD / 2.0;
+  /* The stripes lean the same way in flipped and unflipped views. */
+  CGFloat top = [[NSView focusView] isFlipped] ? NSMinY(r) : NSMaxY(r);
+  CGFloat bottom = [[NSView focusView] isFlipped] ? NSMaxY(r) : NSMinY(r);
+  NSBezierPath *stripes = [NSBezierPath bezierPath];
+  CGFloat x;
 
-  [ctxt setPatternPhase: NSMakePoint(-offset, 0.0)];
-  [indeterminateColors[0] set];
-  NSRectFill(r);
-  [ctxt setPatternPhase: oldPhase];
+  for (x = NSMinX(r) - height - EAU_INDETERMINATE_STRIPE_PERIOD
+         - fmod(offset, EAU_INDETERMINATE_STRIPE_PERIOD)
+         + EAU_INDETERMINATE_STRIPE_PERIOD;
+       x < NSMaxX(r);
+       x += EAU_INDETERMINATE_STRIPE_PERIOD)
+    {
+      /* At 45 degrees a stripe advances by the height of the bar. */
+      [stripes moveToPoint: NSMakePoint(x, top)];
+      [stripes lineToPoint: NSMakePoint(x + half, top)];
+      [stripes lineToPoint: NSMakePoint(x + half + height, bottom)];
+      [stripes lineToPoint: NSMakePoint(x + height, bottom)];
+      [stripes closePath];
+    }
+
+  NSGradient *track = [[NSGradient alloc]
+    initWithStartingColor: [NSColor colorWithCalibratedWhite: 1.0 alpha: 1.0]
+              endingColor: [NSColor colorWithCalibratedWhite: 0.89 alpha: 1.0]];
+
+  [NSGraphicsContext saveGraphicsState];
+  [[NSBezierPath bezierPathWithRoundedRect: r xRadius: 3 yRadius: 3] addClip];
+  [track drawInRect: r angle: 90];
+  [self drawProgressIndicatorFillInPath: stripes angle: 90];
+  [NSGraphicsContext restoreGraphicsState];
+}
+
+/* The outline every bar has around it. */
+- (NSBezierPath *) progressIndicatorBorderPath: (NSRect)bounds
+{
+  NSRect borderRect = NSMakeRect(NSMinX(bounds) + 0.5, NSMinY(bounds) + 0.5,
+                                 floor(NSWidth(bounds) - 1),
+                                 NSHeight(bounds) - 1);
+
+  return [NSBezierPath bezierPathWithRoundedRect: borderRect
+                                         xRadius: 3
+                                         yRadius: 3];
+}
+
+- (NSColor *) progressIndicatorBorderColor
+{
+  return [NSColor colorWithCalibratedRed: 0.624
+                                   green: 0.624
+                                    blue: 0.624
+                                   alpha: 1];
 }
 
 - (void) drawProgressIndicator: (NSProgressIndicator*)progress
@@ -199,10 +227,9 @@ static NSImage *spinningImages[MaxCount];
      {
        if ([progress isIndeterminate])
          {
-	   if (indeterminateMaxCount != 0)
-	     {
-	       [self drawIndeterminateStripesInRect: r offset: stripeOffset];
-	     }
+           [self drawIndeterminateStripesInRect: r offset: stripeOffset];
+           [[self progressIndicatorBorderColor] setStroke];
+           [[self progressIndicatorBorderPath: bounds] stroke];
          }
        else
          {
@@ -227,20 +254,8 @@ static NSImage *spinningImages[MaxCount];
              {
                [self drawProgressIndicatorBarDeterminate: (NSRect)r withOrientation:[progress isVertical]];
 
-                NSColor* strokeColor = [NSColor colorWithCalibratedRed: 0.624
-                                                                green: 0.624
-                                                                  blue: 0.624
-                                                                alpha: 1];
-
-                NSRect borderRect = NSMakeRect(
-                    NSMinX(bounds) + 0.5,
-                    NSMinY(bounds) + 0.5,
-                    floor(NSWidth(bounds)-1),
-                    NSHeight(bounds)-1
-                );
-                NSBezierPath* emptyRectanglePath = [NSBezierPath bezierPathWithRoundedRect: borderRect
-                                                                                  xRadius: 3
-                                                                                  yRadius: 3];
+                NSBezierPath* emptyRectanglePath =
+                  [self progressIndicatorBorderPath: bounds];
                 if(val < 1.0)
                   {
                   if([progress isVertical])
@@ -254,7 +269,7 @@ static NSImage *spinningImages[MaxCount];
                       [emptyRectanglePath lineToPoint: NSMakePoint(floor(NSMaxX(r))+0.5, NSMinY(r))];
                     }
                   }
-                [strokeColor setStroke];
+                [[self progressIndicatorBorderColor] setStroke];
                 [emptyRectanglePath setLineWidth: 1];
                 [emptyRectanglePath stroke];
 
@@ -333,6 +348,18 @@ static const CGFloat EAU_SPINNER_DARK   = 0.80; /* 80% gray, darkest */
 
 - (void) drawProgressIndicatorBarDeterminate: (NSRect)bounds withOrientation:(BOOL) isVertical
 {
+  NSBezierPath* fullrectangePath = [NSBezierPath bezierPathWithRoundedRect:bounds  xRadius: 3 yRadius: 3];
+
+  int angle = 90;
+  //maybe there is a better method to determine the orientation
+  if(isVertical)
+    angle = 0;
+  [self drawProgressIndicatorFillInPath: fullrectangePath angle: angle];
+}
+
+/* The blue gloss of a filled bar, also worn by the indeterminate stripes. */
+- (void) drawProgressIndicatorFillInPath: (NSBezierPath *)path angle: (int)angle
+{
 
   //// Color Declarations
   NSColor* baseColor = [NSColor colorWithCalibratedRed: 0.376 green: 0.761 blue: 0.957 alpha: 1];
@@ -348,14 +375,7 @@ static const CGFloat EAU_SPINNER_DARK   = 0.80; /* 80% gray, darkest */
       lightColor2, 1.0, nil];
 
 
-  //// fullrectange Drawing
-  NSBezierPath* fullrectangePath = [NSBezierPath bezierPathWithRoundedRect:bounds  xRadius: 3 yRadius: 3];
-
-  int angle = 90;
-  //maybe there is a better method to determine the orientation
-  if(isVertical)
-    angle = 0;
-  [progressbarGradient drawInBezierPath: fullrectangePath angle: angle];
+  [progressbarGradient drawInBezierPath: path angle: angle];
 
   /* A bright sheen on the lit side of the fill, drawn along the same axis as
      the gradient so it sits on the same edge whatever the orientation. */
@@ -363,7 +383,7 @@ static const CGFloat EAU_SPINNER_DARK   = 0.80; /* 80% gray, darkest */
     [NSColor colorWithCalibratedWhite: 1.0 alpha: 0.55], 0.0,
     [NSColor colorWithCalibratedWhite: 1.0 alpha: 0.0], 0.4,
     nil];
-  [sheen drawInBezierPath: fullrectangePath angle: angle];
+  [sheen drawInBezierPath: path angle: angle];
 }
 
 @end
