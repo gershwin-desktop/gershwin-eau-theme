@@ -25,6 +25,13 @@
 #elif defined(__OpenBSD__)
 #import <sys/param.h>
 #import <sys/sysctl.h>
+#elif defined(__NetBSD__)
+#import <sys/param.h>
+#import <sys/sysctl.h>
+/* NetBSD: the call OpenBSD has, under the names KERN_PROC2 and kinfo_proc2. */
+#undef KERN_PROC
+#define KERN_PROC KERN_PROC2
+#define kinfo_proc kinfo_proc2
 #else
 #error "GBMenuProcess: no way to list this user's processes on this platform"
 #endif
@@ -104,7 +111,7 @@ static BOOL GBUserProcessRuns(const char *name)
   return found;
 }
 
-#else /* FreeBSD, OpenBSD: sysctl kern.proc, this user's processes */
+#else /* FreeBSD, OpenBSD, NetBSD: sysctl kern.proc, this user's processes */
 
 static BOOL GBUserProcessRuns(const char *name)
 {
@@ -112,7 +119,7 @@ static BOOL GBUserProcessRuns(const char *name)
   int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_UID, (int)getuid() };
   const u_int mibLength = 4;
 #else
-  /* OpenBSD wants the size of one entry and how many fit. */
+  /* OpenBSD and NetBSD want the size of one entry and how many fit. */
   int mib[6] = { CTL_KERN, KERN_PROC, KERN_PROC_UID, (int)getuid(),
                  (int)sizeof(struct kinfo_proc), 0 };
   const u_int mibLength = 6;
@@ -136,7 +143,7 @@ static BOOL GBUserProcessRuns(const char *name)
           NSLog(@"GBMenuProcess: out of memory for the process list");
           return NO;
         }
-#if defined(__OpenBSD__)
+#if defined(__OpenBSD__) || defined(__NetBSD__)
       mib[5] = (int)(size / sizeof(struct kinfo_proc));
 #endif
       if (sysctl(mib, mibLength, processes, &size, NULL, 0) == 0)
