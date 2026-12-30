@@ -15,7 +15,9 @@ Eau_OBJC_FILES = $(sort $(wildcard *.m))
 
 ADDITIONAL_TOOL_LIBS =
 ADDITIONAL_OBJCFLAGS += -fobjc-arc -fobjc-arc-exceptions
-ADDITIONAL_LDFLAGS += -lX11
+ifneq ($(GNUSTEP_TARGET_OS),mingw32)
+  ADDITIONAL_LDFLAGS += -lX11
+endif
 $(BUNDLE_NAME)_RESOURCE_FILES = \
 	./Resources/ThemeIcon.png\
 	./Resources/ThemePreview.png\

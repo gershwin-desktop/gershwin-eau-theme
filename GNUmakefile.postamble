@@ -1,3 +1,6 @@
+# Both speak X11, which Windows does not have: there Eau is the look alone.
+ifneq ($(GNUSTEP_TARGET_OS),mingw32)
+
 # Behaviors/ is a separate bundle (theme-independent behavior) that ships
 # with Eau, so building or installing Eau also builds or installs it.
 after-all::
@@ -15,3 +18,5 @@ after-install::
 # for "all" explicitly.
 	$(MAKE) -C Test all install
 	$(MAKE) -C Behaviors all install
+
+endif
