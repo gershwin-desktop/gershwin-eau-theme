@@ -4,7 +4,7 @@ include $(GNUSTEP_MAKEFILES)/common.make
 # (menu window filter, font substitution, menu scrolling, Menu PID scan) are
 # tested in Behaviors/Tests.
 TEST_TOOL_NAME = t_AlertPanelScrolling t_ButtonSpaceKey \
-	t_ProgressStripes t_AlertPanelButtonRow t_AlertPanelButtonFont \
+	t_ProgressStripes t_ProgressDrawKeepsFocus t_AlertPanelButtonRow t_AlertPanelButtonFont \
 	t_SliderDisabled \
 	t_RestartableTimer t_EauMetricsChecker t_EauShowcaseSectionRegistry \
 	t_EauDrawerGeometry t_ButtonHover t_GrowBoxUnparentedView \
@@ -23,6 +23,7 @@ t_ButtonSpaceKey_OBJC_FILES = t_ButtonSpaceKey.m
 t_MenuShiftShortcut_OBJC_FILES = t_MenuShiftShortcut.m
 t_MenuKeyColumn_OBJC_FILES = t_MenuKeyColumn.m
 t_ProgressStripes_OBJC_FILES = t_ProgressStripes.m
+t_ProgressDrawKeepsFocus_OBJC_FILES = t_ProgressDrawKeepsFocus.m
 t_AlertPanelButtonRow_OBJC_FILES = t_AlertPanelButtonRow.m
 t_AlertPanelButtonFont_OBJC_FILES = t_AlertPanelButtonFont.m
 t_AlertPanelTightButton_OBJC_FILES = t_AlertPanelTightButton.m

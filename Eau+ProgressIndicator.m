@@ -15,6 +15,8 @@
 
 @interface Eau(EauDockProgress)
 - (void)reportDockProgress:(double)value ofBar:(NSProgressIndicator *)bar;
+- (void)connectDockProgress:(id)sender;
+- (void)sendDockProgress;
 - (void)resetDockHideTimer;
 - (void)hideDockProgress:(id)sender;
 @end
@@ -32,14 +34,20 @@ static EauDockProgressSet *dockBars = nil;
 static double lastDockValue = -2.0;   /* sentinel: nothing reported yet */
 static EauRestartableTimer *dockHideTimer = nil;
 static NSTimeInterval lastDockConnectAttempt = 0.0;
+static BOOL dockConnectScheduled = NO;
 
-static id<EauDockService> EauDockProgressProxy(void)
+/* Looks the Dock's service up, at most every few seconds so an app that
+ * starts before the Dock still picks the service up once the Dock is
+ * running.  Never called while a view draws: both the look up and the fetch
+ * of the root proxy wait for an answer, and such a wait runs the run loop,
+ * which serves whatever else is due.  A file operation that ends there takes
+ * its bar out of the window in the middle of that bar's drawing, and the
+ * drawing ends in an exception that leaves the focus locked. */
+static id<EauDockService> EauConnectDockProgress(void)
 {
   NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
   if (dockProgressProxy == nil && (now - lastDockConnectAttempt) > 5.0)
     {
-      /* Retry every few seconds so an app that starts before the Dock is
-       * still able to pick the service up once the Dock is running. */
       lastDockConnectAttempt = now;
       NSConnection *conn =
         [NSConnection connectionWithRegisteredName:@"DockIcon" host:nil];
@@ -47,8 +55,8 @@ static id<EauDockService> EauDockProgressProxy(void)
         {
           /* Fetching the root proxy is the one call that still waits for
            * the Dock; bound it so a stuck Dock cannot stall this app.  The
-           * timeout raises, and this runs from progress drawing, so treat
-           * it like an unavailable Dock and retry later. */
+           * timeout raises; treat it like an unavailable Dock and retry
+           * later. */
           [conn setReplyTimeout: 1.0];
           @try
             {
@@ -392,19 +400,49 @@ static const CGFloat EAU_SPINNER_DARK   = 0.80; /* 80% gray, darkest */
 
 - (void)reportDockProgress:(double)value ofBar:(NSProgressIndicator *)bar
 {
-  NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
-  id<EauDockService> proxy = EauDockProgressProxy();
-  if (proxy == nil)
-    {
-      return;
-    }
   if (dockBars == nil)
     {
       /* A bar that has not drawn for as long as the Dock bar is kept
        * stops counting, as the Dock bar itself would go. */
       dockBars = [[EauDockProgressSet alloc] initWithLifetime: EAU_DOCK_HIDE_DELAY];
     }
-  [dockBars noteBar: bar value: value at: now];
+  [dockBars noteBar: bar value: value at: [NSDate timeIntervalSinceReferenceDate]];
+  if (dockProgressProxy == nil)
+    {
+      /* This runs from progress drawing, which must not wait for the Dock
+       * (EauConnectDockProgress): the run loop connects, and tells the Dock
+       * what the bars noted meanwhile. */
+      if (!dockConnectScheduled)
+        {
+          dockConnectScheduled = YES;
+          [self performSelector: @selector(connectDockProgress:)
+                     withObject: nil
+                     afterDelay: 0.0
+                        inModes: @[NSDefaultRunLoopMode, NSModalPanelRunLoopMode,
+                                   NSEventTrackingRunLoopMode]];
+        }
+      return;
+    }
+  [self sendDockProgress];
+}
+
+- (void)connectDockProgress:(id)sender
+{
+  dockConnectScheduled = NO;
+  if (EauConnectDockProgress() != nil)
+    {
+      [self sendDockProgress];
+    }
+}
+
+/* Tells the Dock what the bars of this app add up to.  The messages are
+ * oneway, so this waits for nothing and may run while a bar draws. */
+- (void)sendDockProgress
+{
+  NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+  id<EauDockService> proxy = dockProgressProxy;
+  double value;
+
   /* Only bars the user sees count: one drawn into an image, or left in a
    * hidden view or an ordered out window, is not on the screen. */
   value = [dockBars shownValueAt: now isShown: ^BOOL (id shownBar) {
@@ -433,7 +471,7 @@ static const CGFloat EAU_SPINNER_DARK   = 0.80; /* 80% gray, darkest */
     }
   @catch (NSException *e)
     {
-      /* Proxy connection died; nil it so EauDockProgressProxy retries later */
+      /* Proxy connection died; nil it so the next report connects again */
       dockProgressProxy = nil;
       lastDockValue = -2.0;
     }
@@ -460,7 +498,8 @@ static const CGFloat EAU_SPINNER_DARK   = 0.80; /* 80% gray, darkest */
 - (void)hideDockProgress:(id)sender
 {
   lastDockValue = -2.0;
-  id<EauDockService> proxy = EauDockProgressProxy();
+  /* A timer of the run loop, not drawing: connecting here is fine. */
+  id<EauDockService> proxy = EauConnectDockProgress();
   if (proxy)
     {
       @try

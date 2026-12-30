@@ -32,6 +32,7 @@ t_AlertPanelStopsModal_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 
 # The theme under test is loaded at run time with -GSTheme.
 t_ProgressStripes_TOOL_LIBS += -lgnustep-gui -lgnustep-base
+t_ProgressDrawKeepsFocus_TOOL_LIBS += -lgnustep-gui -lgnustep-base
 
 # Runs against the theme bundle given with -GSTheme.
 t_SliderDisabled_TOOL_LIBS += -lgnustep-gui -lgnustep-base -lobjc
