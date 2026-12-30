@@ -60,6 +60,14 @@ static CGFloat titleTextAttributesScale = 0;
               state: inputState
               andTitle: title];
 
+#ifdef _WIN32
+      /* The one point of frame around the content, which our window manager
+       * replaces by its shadow and Windows leaves to the theme. */
+      [[NSColor colorWithCalibratedWhite: 0.55 alpha: 1.0] setFill];
+      NSRectFill(NSMakeRect(0.0, 0.0, 1.0, NSMinY(titleRect)));
+      NSRectFill(NSMakeRect(NSWidth(frame) - 1.0, 0.0, 1.0, NSMinY(titleRect)));
+      NSRectFill(NSMakeRect(0.0, 0.0, NSWidth(frame), 1.0));
+#endif
     }
 }
 
@@ -269,7 +277,38 @@ static CGFloat titleTextAttributesScale = 0;
                                     endAngle: 180];
   [arcPath setLineWidth: (1.0 * GSWScaleFactor())];
   [arcPath stroke];
+
+#ifdef _WIN32
+  [self clearOutsideCornersOfTitleBar: titleRect radius: r];
+#endif
 }
+
+#ifdef _WIN32
+/* Windows has no window manager of ours that rounds the frames, so the theme,
+ * which draws the title bars there itself, leaves the corners clear. */
+- (void) clearOutsideCornersOfTitleBar: (NSRect)rect radius: (CGFloat)r
+{
+  NSBezierPath *outside = [NSBezierPath bezierPath];
+
+  [[[NSView focusView] window] setOpaque: NO];
+  [outside moveToPoint: NSMakePoint(NSMinX(rect), NSMaxY(rect))];
+  [outside appendBezierPathWithArcWithCenter: NSMakePoint(NSMinX(rect) + r, NSMaxY(rect) - r)
+                                      radius: r
+                                  startAngle: 90
+                                    endAngle: 180];
+  [outside closePath];
+  [outside moveToPoint: NSMakePoint(NSMaxX(rect), NSMaxY(rect))];
+  [outside appendBezierPathWithArcWithCenter: NSMakePoint(NSMaxX(rect) - r, NSMaxY(rect) - r)
+                                      radius: r
+                                  startAngle: 0
+                                    endAngle: 90];
+  [outside closePath];
+  [NSGraphicsContext saveGraphicsState];
+  [outside addClip];
+  NSRectFillUsingOperation(rect, NSCompositeClear);
+  [NSGraphicsContext restoreGraphicsState];
+}
+#endif
 
 - (NSColor *) windowFrameBorderColor
 {
