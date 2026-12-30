@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: BSD-2-Clause OR GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="#5c696e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- The command sign -->
+  <path d="M21 33.5 V22.5 A2.5 2.5 0 1 0 18.5 25 H29.5 A2.5 2.5 0 1 0 27 22.5 V33.5 A2.5 2.5 0 1 0 29.5 31 H18.5 A2.5 2.5 0 1 0 21 33.5 Z"/>
+</svg>

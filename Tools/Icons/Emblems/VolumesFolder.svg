@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: BSD-2-Clause OR GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="#5c696e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- A disk drive -->
+  <path d="M14 29 L17.5 19 H30.5 L34 29"/>
+  <path d="M14 29 H34 V37 H14 Z"/>
+  <path d="M18 33 H23"/>
+  <path d="M29.99 33 H30.01"/>
+</svg>

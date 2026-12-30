@@ -9,7 +9,7 @@ It uses no SVG filters, so that svgconvert (gershwin-components), which
 renders none, draws exactly what a full renderer does: shadows are stacked
 outlines and the smart folder's tint is computed here.
 
-    Tools/Icons/mkicons.py [--svg DIR] [--smart-folder FILE]
+    Tools/Icons/mkicons.py [--svg DIR] [--smart-folder FILE] [NAME ...]
 
 --svg keeps the SVG sources in DIR; --smart-folder also writes the smart
 folder icon, which Workspace ships (Workspace/Resources/Icons/SmartFolder.tiff
@@ -120,15 +120,17 @@ FOLDER = (shadow(BACK + TAB + '<path d="%s"/>' % FRONT, 0.7, 0.5, 0.14) +
           'stroke-width="0.7"/>' % FRONT)
 
 
-def folder(emblem='', opacity=0.42):
-    if not emblem:
-        return FOLDER
+def pressed(emblem, opacity):
+    """An emblem as it lies in the folder, with the light edge below it."""
     # Group opacity, so that where the emblem's parts overlap it is not darker.
-    return (FOLDER +
-            '<g transform="translate(0,0.6)" fill="#33464f" stroke="#33464f" '
+    return ('<g transform="translate(0,0.6)" fill="#33464f" stroke="#33464f" '
             'opacity="0.07">%s</g>'
             '<g fill="#5c696e" stroke="#5c696e" opacity="%.3f">%s</g>'
             % (emblem, opacity, emblem))
+
+
+def folder(emblem='', opacity=0.42):
+    return FOLDER + pressed(emblem, opacity) if emblem else FOLDER
 
 
 PAGE = 'M7.35 2.3 L29.5 2.3 L41.35 14.15 L41.35 46.7 L7.35 46.7 Z'
@@ -210,11 +212,63 @@ def icons():
     out = {'common_Folder': folder()}
     for name, draw in emblems.EMBLEMS.items():
         out['common_' + name] = folder(draw(emblems.PARAMS[name]), emblems.OPACITY[name])
+    for name, emblem in emblems.drawn().items():
+        out['common_' + name] = folder(emblem, emblems.DRAWN_OPACITY)
     out['common_Unknown'] = shadow(page_outline(), 0.45, 0.45, 0.2) + page()
     out['common_MultipleSelection'] = (
         shadow(''.join(page_outline(t) for t in STACK), 0.5, 0.6, 0.45) +
         ''.join(page(t) for t in STACK))
     return out
+
+
+# ------------------------------------------------------------ the logo
+
+SPINNER_FRAMES = 8
+
+
+def command(scale, colour, turn=0.0, cx=24, cy=24):
+    """The command sign of the System folder around cx, cy."""
+    return ('<g transform="translate(%.3f %.3f) rotate(%.3f) scale(%.3f) translate(-24 -28)" '
+            'stroke="%s">%s</g>' % (cx, cy, turn, scale, colour, emblems.drawn()['GSFolder']))
+
+
+LOGO = ('<defs><linearGradient id="disc" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" '
+        'y2="46"><stop offset="0" stop-color="#5cc4f2"/><stop offset="1" stop-color="#1259c3"/>'
+        '</linearGradient></defs>' +
+        shadow('<circle cx="24" cy="23.4" r="21.6"/>', 0.8, 0.5, 0.35) +
+        '<circle cx="24" cy="23.4" r="21.6" fill="url(#disc)"/>'
+        '<circle cx="24" cy="23.4" r="21.2" fill="none" stroke="#0d3f94" stroke-opacity="0.45" '
+        'stroke-width="0.8"/>'
+        '<g opacity="0.35">' + command(1.4, '#0d3f94', cy=24.1) + '</g>' +
+        command(1.4, '#ffffff', cy=23.4))
+
+
+def logos():
+    """The pictures in which the toolkit shows its logo, by the names it asks
+    the theme for: name to (body, sizes, the first at 72 dpi)."""
+    out = {
+        # What an application without an icon of its own gets.
+        'GNUstep': (LOGO, (48, 128, 256)),
+        'GNUstepMenuImage': (command(2.4, '#404040'), (14, 28)),
+        'LogoGNUstep': (command(2.2, '#c8c8c8'), (128,)),
+    }
+    # The sign looks the same after a quarter turn, so the frames share one.
+    for i in range(SPINNER_FRAMES):
+        out['common_ProgressSpinning_%d' % (i + 1)] = (
+            command(2.0, '#5c696e', 90.0 * i / SPINNER_FRAMES), (32, 64))
+    return out
+
+
+def over(top, below):
+    """The page top laid over the page below, both premultiplied."""
+    w, h, a, _ = top
+    _, _, b, dpi = below
+    out = bytearray(len(b))
+    for i in range(0, len(b), 4):
+        rest = 255 - a[i + 3]
+        for c in range(i, i + 4):
+            out[c] = min(255, a[c] + (b[c] * rest + 127) // 255)
+    return (w, h, bytes(out), dpi)
 
 
 def renderer():
@@ -237,13 +291,15 @@ def renderer():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    ap.add_argument('names', nargs='*', metavar='NAME',
+                    help='draw only these, such as common_LocalFolder')
     ap.add_argument('--svg', help='also keep the SVG sources in this directory')
     ap.add_argument('--smart-folder', help='also write the smart folder icon to this file')
     args = ap.parse_args()
     render = renderer()
     work = tempfile.mkdtemp(prefix='mkicons.')
     try:
-        def draw(name, document, size):
+        def draw(name, document, size, dpi=None):
             src = os.path.join(args.svg or work, '%s_%d.svg' % (name, size))
             dst = os.path.join(work, '%s_%d.png' % (name, size))
             with open(src, 'w') as f:
@@ -252,17 +308,38 @@ def main():
             w, h, rgba = tiffio.read_png(dst)
             if (w, h) != (size, size):
                 sys.exit('mkicons: %s came out %dx%d' % (dst, w, h))
-            return (w, h, rgba, DPI[size])
+            return (w, h, rgba, dpi or DPI[size])
 
         if args.svg:
             os.makedirs(args.svg, exist_ok=True)
+        plain = tiffio.read_tiff_page(os.path.join(THEME_IMAGES, 'common_Folder.tiff'), 0)
+        drawn = {'common_' + name: emblem for name, emblem in emblems.drawn().items()}
         for name, body in sorted(icons().items()):
+            if args.names and name not in args.names:
+                continue
             path = os.path.join(THEME_IMAGES, name + '.tiff')
-            # The 48 pixel page is the hand-drawn original and stays as it is.
-            small = tiffio.read_tiff_page(path, 0)
+            if name in drawn:
+                # The hand-drawn plain folder with the emblem on it.
+                emblem = pressed(drawn[name], emblems.DRAWN_OPACITY)
+                small = over(draw(name, svg(emblem, 48), 48), plain)
+            else:
+                # The 48 pixel page is the hand-drawn original and stays as it is.
+                small = tiffio.read_tiff_page(path, 0)
             if small[:2] != (48, 48):
                 sys.exit('mkicons: the first page of %s is not 48 pixels' % path)
             tiffio.write_tiff(path, [small] + [draw(name, svg(body, s), s) for s in SIZES])
+            print(path)
+        for name, (body, sizes) in sorted(logos().items()):
+            if args.names and name not in args.names:
+                continue
+            path = os.path.join(THEME_IMAGES, name + '.tiff')
+            tiffio.write_tiff(path, [draw(name, svg(body, s), s, 72 * s // sizes[0])
+                                     for s in sizes])
+            print(path)
+        if not args.names or 'ThemeIcon' in args.names:
+            path = os.path.join(THEME_IMAGES, '..', 'ThemeIcon.png')
+            draw('ThemeIcon', svg(LOGO, 48), 48)
+            shutil.copy(os.path.join(work, 'ThemeIcon_48.png'), path)
             print(path)
         if args.smart_folder:
             # A new icon: no original to keep, so all three pages are drawn.

@@ -24,6 +24,11 @@ The drawings use no SVG filters, since `svgconvert` renders none: shadows are
 outlines stacked a little wider and fainter each time, and the smart folder's
 lavender is computed from the plain folder's colours.
 
+The logo, wherever the toolkit or the theme shows one, is the command sign of
+the System folder (`logos` in `mkicons.py`): the theme's icon, the icon of an
+application that has none, the menu picture and the frames of the spinning
+progress indicator.
+
 ## Emblems
 
 The emblems pressed into the folders (`emblems.py`) are straight edges, true
@@ -35,3 +40,11 @@ original's pixels by
 which writes the numbers and the emblem's strength back into `emblems.py`.
 Run it after changing an emblem's shape; it needs numpy, scipy, Pillow and
 cairosvg, none of which `mkicons.py` needs.
+
+The emblems of Developer, Local, Network, System (`GSFolder`) and Volumes have
+no original. They are the SVG files in `Emblems`, which are the sources to
+edit: lines on the 48 pixel grid, all of the same stroke width, no more than
+20 units tall. Their 48 pixel page is the emblem on the plain folder's
+hand-drawn page. After changing one, draw it alone with
+
+    Tools/Icons/mkicons.py common_LocalFolder

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: BSD-2-Clause OR GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="#5c696e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- A hammer -->
+  <path d="M16 19 H27 L30 21 L32 25 L27 24 V25 H16 Z"/>
+  <path d="M20 25 V37 H24 V25"/>
+</svg>

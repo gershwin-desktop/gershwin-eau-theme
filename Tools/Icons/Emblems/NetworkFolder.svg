@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: BSD-2-Clause OR GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="#5c696e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- A globe -->
+  <path d="M33 28 A9 9 0 1 1 15 28 A9 9 0 1 1 33 28 Z"/>
+  <path d="M28 28 A4 9 0 1 1 20 28 A4 9 0 1 1 28 28 Z"/>
+  <path d="M15.5 25 H32.5"/>
+  <path d="M15.5 31 H32.5"/>
+</svg>

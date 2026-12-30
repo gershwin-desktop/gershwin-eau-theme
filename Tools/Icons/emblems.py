@@ -5,7 +5,10 @@ originals.  Each emblem is a function of a few numbers; fit.py fits them to
 the original's pixels, and PARAMS holds the result.  An emblem drawn this way
 stays sharp at any size, where one traced from the pixels keeps their steps.
 """
+import glob
 import math
+import os
+import re
 
 
 def poly(*pts):
@@ -145,18 +148,9 @@ def library(v):
     return ''.join(out)
 
 
-def gs(v):
-    cx, cy, r, a1, b1, a2, b2, xr, yb, xl, bl = v
-    # The logo: a disc, and a stepped box laid over its lower right corner,
-    # each showing where the other is not.
-    box = poly((a1, bl), (a1, b1), (a2, b1), (a2, b2), (xr, b2), (xr, yb), (xl, yb), (xl, bl))
-    return fill(ellipse(cx, cy, r, r) + ' ' + box, True)
-
-
 EMBLEMS = {'DocsFolder': docs, 'ApplicationFolder': application, 'DownloadFolder': download,
            'ImageFolder': image, 'MusicFolder': music, 'VideoFolder': video,
-           'Desktop': desktop, 'HomeDirectory': home, 'LibraryFolder': library,
-           'GSFolder': gs}
+           'Desktop': desktop, 'HomeDirectory': home, 'LibraryFolder': library}
 
 # Fitted by fit.py to the 48 pixel originals.
 PARAMS = {
@@ -169,7 +163,6 @@ PARAMS = {
     'Desktop': [9.872, 17.723, 38.270, 37.372, 11.729, 19.628, 36.344, 35.469, 21.590, 32.573, 33.463, 22.550, 33.281],
     'HomeDirectory': [24.073, 15.976, 10.331, 37.834, 23.914, 24.743, 30.117, 33.929, 16.372, 14.149, 33.907, 3.880, 33.719, 37.280],
     'LibraryFolder': [23.627, 17.648, 9.774, 37.879, 21.920, 25.543, 12.988, 3.399, 6.140, 34.354, 37.269],
-    'GSFolder': [23.797, 27.172, 9.631, 20.914, 27.450, 27.398, 20.871, 33.854, 37.292, 14.167, 33.764],
 }
 
 # How strongly each emblem darkens its folder in the original.
@@ -183,5 +176,25 @@ OPACITY = {
     'Desktop': 0.4229,
     'HomeDirectory': 0.4053,
     'LibraryFolder': 0.4332,
-    'GSFolder': 0.6160,
 }
+
+
+# ----------------------------------------------------------- drawn emblems
+
+# Emblems with no original to fit are SVG files, drawn on the 48 pixel grid
+# with one stroke width, so that they are sharp at every size.
+DRAWN_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Emblems')
+DRAWN_OPACITY = 0.43
+
+
+def drawn():
+    """Name to emblem of every file in Emblems."""
+    out = {}
+    for path in glob.glob(os.path.join(DRAWN_DIR, '*.svg')):
+        with open(path) as f:
+            attributes, body = re.search(r'<svg([^>]*)>(.*)</svg>', f.read(), re.S).groups()
+        # The folder gives the colour; the rest of the line's look is the file's.
+        look = ' '.join(re.findall(r'(?:fill|stroke-[a-z]+)="[^"]*"', attributes))
+        name = os.path.splitext(os.path.basename(path))[0]
+        out[name] = '<g %s>%s</g>' % (look, body)
+    return out
