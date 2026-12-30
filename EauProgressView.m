@@ -302,9 +302,11 @@
   [self setNeedsDisplay: YES];
 }
 
-- (void) viewWillMoveToWindow: (NSWindow *)newWindow
+/* Not -viewWillMoveToWindow:, where -window is still the old one and stopping
+ * the timer repaints a view halfway between two windows, which raises. */
+- (void) viewDidMoveToWindow
 {
-  [super viewWillMoveToWindow: newWindow];
+  [super viewDidMoveToWindow];
   [self _updateAnimationTimer];
 }
 
