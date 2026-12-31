@@ -24,10 +24,11 @@ The drawings use no SVG filters, since `svgconvert` renders none: shadows are
 outlines stacked a little wider and fainter each time, and the smart folder's
 lavender is computed from the plain folder's colours.
 
-The logo, wherever the toolkit or the theme shows one, is the command sign of
-the System folder (`logos` in `mkicons.py`): the theme's icon, the icon of an
-application that has none, the menu picture and the frames of the spinning
-progress indicator.
+The logo, wherever the toolkit or the theme shows one, is the command sign.
+The theme's icon and the icon of an application that has none are Filer's icon
+(`Logo.png`, the picture `Filer/Resources/Filer.png` of gershwin-filer), scaled
+down. The menu picture and the frames of the spinning progress indicator are
+the sign of the System folder alone (`logos` in `mkicons.py`).
 
 ## Emblems
 

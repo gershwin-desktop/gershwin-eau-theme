@@ -67,6 +67,28 @@ def read_png(path):
                                   (bl * al + 127) // 255, al))
     return width, height, bytes(out)
 
+
+def write_png(path, page):
+    """A page of (width, height, premultiplied rgba, dpi) as an RGBA PNG, whose
+    colour is not premultiplied."""
+    width, height, rgba, dpi = page
+    lines = bytearray()
+    for y in range(height):
+        lines.append(0)
+        for i in range(y * width * 4, (y + 1) * width * 4, 4):
+            al = rgba[i + 3]
+            for c in rgba[i:i + 3]:
+                lines.append(min(255, (c * 255 + al // 2) // al) if al else 0)
+            lines.append(al)
+    metre = round(dpi / 0.0254)
+    with open(path, 'wb') as f:
+        f.write(b'\x89PNG\r\n\x1a\n')
+        for kind, body in ((b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 6, 0, 0, 0)),
+                           (b'pHYs', struct.pack('>IIB', metre, metre, 1)),
+                           (b'IDAT', zlib.compress(bytes(lines), 9)), (b'IEND', b'')):
+            f.write(struct.pack('>I', len(body)) + kind + body +
+                    struct.pack('>I', zlib.crc32(kind + body)))
+
 # ------------------------------------------------------------------ TIFF
 
 _TYPES = {1: 'B', 2: 's', 3: 'H', 4: 'I', 5: 'II'}

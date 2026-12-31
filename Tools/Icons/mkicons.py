@@ -32,6 +32,7 @@ import tiffio  # noqa: E402
 
 THEME_IMAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..',
                             'Resources', 'ThemeImages')
+LOGO = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Logo.png')
 SIZES = (128, 256)
 DPI = {48: 72, 128: 192, 256: 384}
 
@@ -232,23 +233,35 @@ def command(scale, colour, turn=0.0, cx=24, cy=24):
             'stroke="%s">%s</g>' % (cx, cy, turn, scale, colour, emblems.drawn()['GSFolder']))
 
 
-LOGO = ('<defs><linearGradient id="disc" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" '
-        'y2="46"><stop offset="0" stop-color="#5cc4f2"/><stop offset="1" stop-color="#1259c3"/>'
-        '</linearGradient></defs>' +
-        shadow('<circle cx="24" cy="23.4" r="21.6"/>', 0.8, 0.5, 0.35) +
-        '<circle cx="24" cy="23.4" r="21.6" fill="url(#disc)"/>'
-        '<circle cx="24" cy="23.4" r="21.2" fill="none" stroke="#0d3f94" stroke-opacity="0.45" '
-        'stroke-width="0.8"/>'
-        '<g opacity="0.35">' + command(1.4, '#0d3f94', cy=24.1) + '</g>' +
-        command(1.4, '#ffffff', cy=23.4))
+def app_icon(size, dpi):
+    """Filer's icon (Logo.png) at size, each pixel the mean of the area of the
+    picture it covers."""
+    side, height, rgba = tiffio.read_png(LOGO)
+    if side != height or side < size:
+        sys.exit('mkicons: %s is not a square of at least %d pixels' % (LOGO, size))
+    # The part of each source row or column that falls into each target one.
+    spans = []
+    for i in range(size):
+        lo, hi = i * side / size, (i + 1) * side / size
+        spans.append([(p, min(p + 1, hi) - max(p, lo)) for p in range(int(lo), math.ceil(hi))])
+    area = (side / size) ** 2
+    out = bytearray()
+    for rows in spans:
+        for columns in spans:
+            total = [0.0] * 4
+            for y, high in rows:
+                for x, wide in columns:
+                    at = (y * side + x) * 4
+                    for c in range(4):
+                        total[c] += rgba[at + c] * high * wide
+            out += bytes(min(255, round(t / area)) for t in total)
+    return (size, size, bytes(out), dpi)
 
 
 def logos():
     """The pictures in which the toolkit shows its logo, by the names it asks
     the theme for: name to (body, sizes, the first at 72 dpi)."""
     out = {
-        # What an application without an icon of its own gets.
-        'GNUstep': (LOGO, (48, 128, 256)),
         'GNUstepMenuImage': (command(2.4, '#404040'), (14, 28)),
         'LogoGNUstep': (command(2.2, '#c8c8c8'), (128,)),
     }
@@ -338,8 +351,12 @@ def main():
             print(path)
         if not args.names or 'ThemeIcon' in args.names:
             path = os.path.join(THEME_IMAGES, '..', 'ThemeIcon.png')
-            draw('ThemeIcon', svg(LOGO, 48), 48)
-            shutil.copy(os.path.join(work, 'ThemeIcon_48.png'), path)
+            tiffio.write_png(path, app_icon(48, DPI[48]))
+            print(path)
+        # What an application without an icon of its own gets.
+        if not args.names or 'GNUstep' in args.names:
+            path = os.path.join(THEME_IMAGES, 'GNUstep.tiff')
+            tiffio.write_tiff(path, [app_icon(s, DPI[s]) for s in (48,) + SIZES])
             print(path)
         if args.smart_folder:
             # A new icon: no original to keep, so all three pages are drawn.
