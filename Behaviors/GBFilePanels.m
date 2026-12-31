@@ -100,7 +100,11 @@
 {
   NSString *path = [_browser path];
   BOOL dir = NO;
-  if (![[NSFileManager defaultManager] fileExistsAtPath: path isDirectory: &dir] || !dir)
+  /* A selected leaf is a file to the panel even when it is a directory on
+   * the disk, as an application bundle is: the panel stays in the folder
+   * around it. */
+  BOOL leaf = [_browser selectedColumn] == [_browser lastColumn] && [[_browser selectedCell] isLeaf];
+  if (leaf || ![[NSFileManager defaultManager] fileExistsAtPath: path isDirectory: &dir] || !dir)
     {
       path = [path stringByDeletingLastPathComponent];
     }

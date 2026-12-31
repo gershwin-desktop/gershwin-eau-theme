@@ -8,7 +8,9 @@
  * panel.  A panel that may choose folders answers the folder clicked when
  * Open is pressed, not the folder it shows; a panel that only chooses
  * files goes into the folder clicked on Open instead, and a file clicked
- * is still the answer.  The clicks are mouse events sent to the list as a
+ * is still the answer.  An application bundle is such a file: a click
+ * selects it and Open answers it, without the panel going inside it.
+ * The clicks are mouse events sent to the list as a
  * user's arrive.  The panels come from the GershwinBehaviors bundle built
  * next to this directory.  Needs an X display; run from this directory
  * with -GSTheme GNUstep and no user bundles:
@@ -146,6 +148,8 @@ static BOOL clickRow(NSTableView *list, NSString *name)
   NSOpenPanel *panel;
   NSString *click;
   BOOL entered;      /* Open went into the folder instead of ending */
+  BOOL doubleClick;  /* instead of a click and Open */
+  BOOL stayed;       /* the list still shows what was clicked, selected */
   NSTimer *checkTimer;
 }
 - (void) drive: (NSTimer *)timer;
@@ -159,9 +163,18 @@ static BOOL clickRow(NSTableView *list, NSString *name)
   PASS(samePath([panel directory], root), "the panel shows the folder it was asked to (%s)",
        [[panel directory] UTF8String]);
   PASS(list != nil && clickRow(list, click), "the list shows %s to click", [click UTF8String]);
+  NSInteger row = list != nil ? rowNamed(list, click) : -1;
+  stayed = row >= 0 && [list selectedRow] == row;
   /* No events are read after Open: the one that wakes the modal loop when
    * Open ends it must reach that loop. */
-  [panel ok: nil];
+  if (doubleClick)
+    {
+      [NSApp sendAction: [list doubleAction] to: [list target] from: list];
+    }
+  else
+    {
+      [panel ok: nil];
+    }
   checkTimer = [NSTimer timerWithTimeInterval: 0.3 target: self selector: @selector(check:)
                                      userInfo: nil repeats: NO];
   [[NSRunLoop currentRunLoop] addTimer: checkTimer forMode: NSModalPanelRunLoopMode];
@@ -194,6 +207,34 @@ static NSInteger run(NSOpenPanel *panel, NSString *click, BOOL *entered)
       *entered = driver->entered;
     }
   return result;
+}
+
+/* A run that offers applications, as a dialog that asks which one to open
+ * a document with. */
+static void checkApplication(BOOL doubleClick)
+{
+  NSString *how = doubleClick ? @"double click" : @"click and Open";
+  NSString *application = [root stringByAppendingPathComponent: @"Painter.app"];
+  NSOpenPanel *panel = [NSOpenPanel openPanel];
+  Driver *driver = [[Driver new] autorelease];
+  NSInteger result;
+
+  [panel setCanChooseFiles: YES];
+  [panel setCanChooseDirectories: NO];
+  driver->panel = panel;
+  driver->click = @"Painter.app";
+  driver->doubleClick = doubleClick;
+  [[NSRunLoop currentRunLoop]
+    addTimer: [NSTimer timerWithTimeInterval: 0.4 target: driver selector: @selector(drive:)
+                                    userInfo: nil repeats: NO]
+     forMode: NSModalPanelRunLoopMode];
+  result = [panel runModalForDirectory: root file: nil types: [NSArray arrayWithObject: @"app"]];
+  [driver->checkTimer invalidate];
+  PASS(driver->stayed, "%s: an application clicked is selected, the panel stays in its folder",
+       [how UTF8String]);
+  PASS(result == NSFileHandlingPanelOKButton && samePath([panel filename], application),
+       "%s: the application is the answer (%ld, %s)", [how UTF8String], (long)result,
+       [[panel filename] UTF8String]);
 }
 
 /* What the next run shows: its folder and the row selected in its list. */
@@ -253,6 +294,8 @@ int main(int argc, char **argv)
            [NSString stringWithFormat: @"t_GBOpenFolder-%d", (int)getpid()]];
   folder = [root stringByAppendingPathComponent: @"Chapters"];
   [fm createDirectoryAtPath: folder withIntermediateDirectories: YES attributes: nil error: NULL];
+  [fm createDirectoryAtPath: [root stringByAppendingPathComponent: @"Painter.app/Resources"]
+      withIntermediateDirectories: YES attributes: nil error: NULL];
   [@"note" writeToFile: [root stringByAppendingPathComponent: @"note.txt"]
             atomically: NO encoding: NSUTF8StringEncoding error: NULL];
 
@@ -307,6 +350,15 @@ int main(int argc, char **argv)
   [panel setCanChooseDirectories: NO];
   PASS(run(panel, @"Chapters", &entered) == NSFileHandlingPanelCancelButton && entered,
        "a panel that chooses only files goes into the folder on Open");
+
+  checkApplication(NO);
+  checkApplication(YES);
+  panel = [NSOpenPanel openPanel];
+  [panel setCanChooseDirectories: NO];
+  again = lookAtNextRun(panel);
+  PASS(samePath(again->directory, root),
+       "and the next panel opens on the folder of the application, not inside it (%s)",
+       [again->directory UTF8String]);
 
   [fm removeItemAtPath: root error: NULL];
   END_SET("GBFilePanels choosing a folder in the list")
