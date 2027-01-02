@@ -1,5 +1,6 @@
 #import "Eau.h"
 #import "Eau+Drawings.h"
+#import "AppearanceMetrics.h"
 #import <objc/runtime.h>
 
 // Forward declare private GSTheme method to avoid compiler warnings
@@ -214,16 +215,17 @@
 
           // Label: a disabled tab must differ from an enabled one ONLY by
           // color. So we replicate GNUstep's exact label layout
-          // (systemFontOfSize:11, centered on NSMidX/NSMidY) and swap
-          // controlTextColor for the disabled shade. This keeps the font and
-          // the positioning bit-for-bit identical to the enabled path below,
-          // which calls -[NSTabViewItem drawLabel:inRect:].
+          // (centered on NSMidX/NSMidY) and swap controlTextColor for the
+          // disabled shade. The font is the 13 pt application font the HIG
+          // wiki gives interface text, the same size the enabled path gets
+          // from the tab view's default font; an 11 pt label made disabled
+          // tabs smaller than the rest of the row.
           if ([anItem respondsToSelector: @selector(isEnabled)] &&
               ![anItem isEnabled])
             {
               NSString *text = [anItem label];
               NSDictionary *attrs = @{
-                NSFontAttributeName : [NSFont systemFontOfSize: 11],
+                NSFontAttributeName : METRICS_FONT_APPLICATION_13,
                 NSForegroundColorAttributeName :
                   [NSColor disabledControlTextColor]
               };
