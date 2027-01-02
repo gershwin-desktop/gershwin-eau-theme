@@ -35,6 +35,8 @@
       sections = @[
         [EauShowcaseSection sectionWithIdentifier: @"buttons" title: @"Buttons"
                                    builderSelector: NSSelectorFromString(@"buildButtonsSection:")],
+        [EauShowcaseSection sectionWithIdentifier: @"controlSizes" title: @"Control Sizes"
+                                   builderSelector: NSSelectorFromString(@"buildControlSizesSection:")],
         [EauShowcaseSection sectionWithIdentifier: @"checksRadios" title: @"Checkboxes & Radios"
                                    builderSelector: NSSelectorFromString(@"buildChecksRadiosSection:")],
         [EauShowcaseSection sectionWithIdentifier: @"popUpsCombos" title: @"Pop-Ups & Combo Boxes"

@@ -185,6 +185,16 @@
 	part.origin.x += TEXT_LEFT_OFFSET - ICON_WIDTH;
 	part.size.width -= (TEXT_LEFT_OFFSET - ICON_WIDTH);
 
+	/* The editor draws its text from the top of its frame, so the frame is
+	 * cut to the line height and centered, as the placeholder is in
+	 * EAUtitleRectForBounds:; otherwise typed text sits high in the bezel. */
+	CGFloat lineHeight = [[self font] boundingRectForFont].size.height;
+	if (lineHeight > 0 && lineHeight < NSHeight(part))
+	  {
+	    part.origin.y += (NSHeight(part) - lineHeight) / 2.0;
+	    part.size.height = lineHeight;
+	  }
+
 	return part;
 }
 

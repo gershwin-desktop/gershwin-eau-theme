@@ -142,9 +142,12 @@ static NSRect EauPixelCoveringRect(NSView *view, NSRect rect)
     }
   /* libs-gui draws a state image only for items that have one, and it takes
      the check off every pop-up item; the selected item of a list pop-up is
-     checked here, beside its title. */
+     checked here, beside its title. The closed pop-up draws the same title
+     in its own view, and a check there stood over the start of the title,
+     so only the open menu view gets it. */
   if (EauCellIsInPopUpList(cell) && [item onStateImage] == nil
-      && [item state] == NSOnState)
+      && [item state] == NSOnState
+      && [controlView isKindOfClass: [NSMenuView class]])
     {
       [cell drawStateImageWithFrame: cellFrame inView: controlView];
     }

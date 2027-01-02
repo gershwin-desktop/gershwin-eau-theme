@@ -259,6 +259,27 @@ static const void *kEAUPulsingKey = &kEAUPulsingKey;
   return originalImage;
 }
 
+
+/* Pushes, checkboxes and radios take the small system font at the small size
+ * and the regular one otherwise, as AppearanceMetrics.h's font rules say.
+ * GNUstep leaves the font as it was when the size changes, so every control
+ * would keep the regular font at the small size. Applications that want
+ * another font set it after the size. This is a plain override in the
+ * category, not a swizzle: NSButtonCell inherits -setControlSize: from NSCell,
+ * and exchanging an inherited method would change every cell class. */
+
+- (void) setControlSize: (NSControlSize)size
+{
+  [super setControlSize: size];
+  if (EauThemeIsActive())
+    {
+      [self setFont: (size == NSSmallControlSize)
+        ? METRICS_FONT_SYSTEM_REGULAR_11 : METRICS_FONT_SYSTEM_REGULAR_13];
+    }
+}
+
+
+
 // Intercept setImage to handle common_ret/common_retH images
 - (void) EAU_setImage:(NSImage *)image
 {

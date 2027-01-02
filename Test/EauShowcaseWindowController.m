@@ -9,6 +9,7 @@
 #import "EauMetricsChecker.h"
 #import "EauShowcaseMetricsOverlayView.h"
 #import "EauTestControlFactory.h"
+#import "EauTestClassToolTips.h"
 #import "EauTestFormBuilder.h"
 #import "EauTestListDataSource.h"
 #import "EauTestWindowController.h"
@@ -81,6 +82,15 @@ static NSButton *ShowcaseSwitch(NSString *title, NSInteger state, BOOL enabled, 
   NSButton *button = [EauTestControlFactory switchWithTitle: title state: state
                                                       enabled: enabled controlSize: size];
   EauShowcaseTag(button, [title stringByAppendingString: @" checkbox"],
+    (size == NSSmallControlSize) ? METRICS_RADIO_BUTTON_SMALL_SIZE : METRICS_RADIO_BUTTON_SIZE);
+  return button;
+}
+
+static NSButton *ShowcaseRadio(NSString *title, NSInteger state, NSControlSize size)
+{
+  NSButton *button = [EauTestControlFactory radioWithTitle: title state: state enabled: YES];
+  [[button cell] setControlSize: size];
+  EauShowcaseTag(button, @"radio button",
     (size == NSSmallControlSize) ? METRICS_RADIO_BUTTON_SMALL_SIZE : METRICS_RADIO_BUTTON_SIZE);
   return button;
 }
@@ -410,6 +420,7 @@ static NSView *NewPane(NSRect bounds)
     [_currentPaneView removeFromSuperview];
   [_paneHost addSubview: pane positioned: NSWindowBelow relativeTo: _complianceOverlay];
   _currentPaneView = pane;
+  [EauTestClassToolTips addClassToolTipsUnder: pane];
 
   [_sectionTitleLabel setStringValue: [section title]];
   [_window setDefaultButtonCell:
@@ -1139,6 +1150,34 @@ static NSView *NewPane(NSRect bounds)
   [disabledDate setDateValue: [NSDate date]];
   [disabledDate setEnabled: NO];
   [form addRowWithLabel: @"Disabled Date:" controls: @[ disabledDate ]];
+
+  return pane;
+}
+
+/* One row per size in AppearanceMetrics.h. Each label names the metric and
+ * the font that size uses, so the drawn control can be checked against both. */
+- (NSView *)buildControlSizesSection: (NSRect)bounds
+{
+  NSView *pane = NewPane(bounds);
+  EauTestFormBuilder *form = [[EauTestFormBuilder alloc] initWithView: pane];
+
+  [form addRowWithLabel: @"Push, regular (20 px, 13 pt):"
+                controls: @[ ShowcaseButton(@"Regular", nil, NULL, NSRegularControlSize) ]];
+  [form addRowWithLabel: @"Push, small (17 px, 11 pt):"
+                controls: @[ ShowcaseButton(@"Small", nil, NULL, NSSmallControlSize) ]];
+  [form addRowWithLabel: @"Checkbox, regular (18 px, 13 pt):"
+                controls: @[ ShowcaseSwitch(@"Checkbox", NSOnState, YES, NSRegularControlSize) ]];
+  [form addRowWithLabel: @"Checkbox, small (14 px, 11 pt):"
+                controls: @[ ShowcaseSwitch(@"Checkbox", NSOnState, YES, NSSmallControlSize) ]];
+  [form addRowWithLabel: @"Radio, regular (18 px, 13 pt):"
+                controls: @[ ShowcaseRadio(@"Radio", NSOnState, NSRegularControlSize) ]];
+  [form addRowWithLabel: @"Radio, small (14 px, 11 pt):"
+                controls: @[ ShowcaseRadio(@"Radio", NSOnState, NSSmallControlSize) ]];
+
+  NSTextField *field = ShowcaseInputField([NSTextField class], @"text field", 160);
+  [field setFont: METRICS_FONT_SYSTEM_REGULAR_13];
+  [field setStringValue: @"Text"];
+  [form addRowWithLabel: @"Text field (22 px, 13 pt):" controls: @[ field ]];
 
   return pane;
 }

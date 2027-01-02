@@ -8,6 +8,7 @@
 #import "EauTestFormBuilder.h"
 #import "EauTestListDataSource.h"
 #import "EauTestControlFactory.h"
+#import "EauTestClassToolTips.h"
 #import "AppearanceMetrics.h"
 
 static const CGFloat EauTestWindowWidth = 580.0;
@@ -63,6 +64,7 @@ static id makeInputField(Class fieldClass, CGFloat width)
 
 - (void)showWindow
 {
+  [EauTestClassToolTips addClassToolTipsUnder: [_window contentView]];
   [_window makeKeyAndOrderFront: nil];
   [_window makeFirstResponder: _textField];
   /* Animation is started only once the window is on screen; GNUstep stops
