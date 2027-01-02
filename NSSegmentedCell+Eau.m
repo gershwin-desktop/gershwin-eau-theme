@@ -14,6 +14,15 @@ static NSDictionary *EauTypingAttributes(NSCell *cell)
   return imp(cell, sel);
 }
 
+/* A momentary control is a row of push buttons, but libs-gui leaves the
+ * clicked segment selected (so the action can read which one it was).
+ * TODO: Upstream to GNUstep. */
+static BOOL EauShowsSelected(NSSegmentedCell *cell, NSInteger segment)
+{
+  return [cell isSelectedForSegment: segment]
+    && [cell trackingMode] != NSSegmentSwitchTrackingMomentary;
+}
+
 // @interface NSSegmentedCell(EauTheme)
 @interface Eau(NSSegmentedCell)
 @end
@@ -103,7 +112,7 @@ static void EauDimDisabledSegments(NSSegmentedCell *xself, NSRect cellFrame,
         {
           NSRect segmentFrame = EauSegmentFrameToEdge(xself, i, frame, NSMaxX(cellFrame));
           NSImage *image = [xself imageForSegment: i];
-          BOOL selected = [xself isSelectedForSegment: i];
+          BOOL selected = EauShowsSelected(xself, i);
           CGFloat fraction = 0.35;
 
           /* A selected segment keeps its inset so the choice stays
@@ -222,7 +231,17 @@ static NSInteger EauSegmentBeingDrawn = -1;
   /* The selected segment's glyph goes white on the dark inset.  libs-gui
      draws the image itself, so hand it the white copy for this one draw;
      -setImage:forSegment: does not mark the control for display. */
-  if (EauThemeIsActive() && [self isSelectedForSegment: segment])
+  /* libs-gui picks the bezel from the selection itself, so a momentary
+     segment is unselected for this one draw. */
+  BOOL pressedLooking = EauThemeIsActive()
+    && [self isSelectedForSegment: segment]
+    && !EauShowsSelected(self, segment);
+
+  if (pressedLooking)
+    {
+      [self setSelected: NO forSegment: segment];
+    }
+  if (EauThemeIsActive() && EauShowsSelected(self, segment))
     {
       image = [self imageForSegment: segment];
       inset = EauInsetImage(image);
@@ -243,6 +262,10 @@ static NSInteger EauSegmentBeingDrawn = -1;
   if (inset != image)
     {
       [self setImage: image forSegment: segment];
+    }
+  if (pressedLooking)
+    {
+      [self setSelected: YES forSegment: segment];
     }
 }
 

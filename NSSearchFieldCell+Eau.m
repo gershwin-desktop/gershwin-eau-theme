@@ -185,6 +185,10 @@
 	part.origin.x += TEXT_LEFT_OFFSET - ICON_WIDTH;
 	part.size.width -= (TEXT_LEFT_OFFSET - ICON_WIDTH);
 
+	/* The editor must not cover the "x", or clicks on it place the caret. */
+	part.size.width = NSMinX([self cancelButtonRectForBounds: rect])
+	  - part.origin.x;
+
 	/* The editor draws its text from the top of its frame, so the frame is
 	 * cut to the line height and centered, as the placeholder is in
 	 * EAUtitleRectForBounds:; otherwise typed text sits high in the bezel. */
@@ -365,8 +369,17 @@
       if (NSMouseInRect(mouseLoc, cancelRect, [controlView isFlipped]))
         {
           [self setStringValue: @""];
-          if ([controlView respondsToSelector: @selector(sendAction:)])
-            [(NSControl*)controlView sendAction: [self action] to: [self target]];
+          /* The editor keeps its own copy of the text. */
+          if ([controlView isKindOfClass: [NSControl class]])
+            {
+              [[(NSControl*)controlView currentEditor] setString: @""];
+            }
+          [controlView setNeedsDisplay: YES];
+          if ([controlView isKindOfClass: [NSControl class]])
+            {
+              [(NSControl*)controlView sendAction: [self action]
+                                               to: [self target]];
+            }
           return YES;
         }
     }

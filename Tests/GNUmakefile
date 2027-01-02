@@ -14,7 +14,7 @@ TEST_TOOL_NAME = t_AlertPanelScrolling t_ButtonSpaceKey \
 	t_InactiveToolbarControls t_PopUpFace t_IndicatorFocusRing t_ButtonShadowScroll t_ToolbarItemLabel t_SegmentFillsControl \
 	t_SegmentTypingAttributesFreed t_DockProgressSet t_MenuShiftShortcut \
 	t_PathControl \
-	t_MenuKeyColumn
+	t_MenuKeyColumn t_SegmentMomentary t_SearchClear
 
 ADDITIONAL_CPPFLAGS += -I$(GNUSTEP_MAKEFILES)/TestFramework
 
@@ -46,6 +46,8 @@ t_PopUpFace_OBJC_FILES = t_PopUpFace.m
 t_IndicatorFocusRing_OBJC_FILES = t_IndicatorFocusRing.m
 t_ButtonShadowScroll_OBJC_FILES = t_ButtonShadowScroll.m
 t_SegmentFillsControl_OBJC_FILES = t_SegmentFillsControl.m
+t_SegmentMomentary_OBJC_FILES = t_SegmentMomentary.m
+t_SearchClear_OBJC_FILES = t_SearchClear.m
 t_SegmentTypingAttributesFreed_OBJC_FILES = t_SegmentTypingAttributesFreed.m
 t_DockProgressSet_OBJC_FILES = t_DockProgressSet.m
 t_PathControl_OBJC_FILES = t_PathControl.m
